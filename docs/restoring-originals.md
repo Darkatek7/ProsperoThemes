@@ -19,6 +19,9 @@ repository, and why we don't send them on request. The app uses the copies that 
 Every file is compared with the known original of your firmware (size and SHA-256) before it is used. The icon file and the
 backgrounds may also come from another firmware, when they are that firmware's known originals.
 
+If your console went from 12.x to 13.x or later with its last update, 13 of the 16 system backgrounds come back this way. The other three
+have another format since 13.00; the app then says that they were not found.
+
 ## Do this
 
 1. After updating the app to 01.000.045 or later, **restart the console once** and start your jailbreak again.

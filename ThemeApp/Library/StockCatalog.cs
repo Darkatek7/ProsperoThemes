@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using ProsperoThemes.Shared;
 using SharpProspero.Storage;
 
 namespace ProsperoThemes.App.Library;
@@ -18,15 +19,17 @@ public sealed class StockCatalog
 
     /// <summary>A catalog that knows no file.</summary>
     public static readonly StockCatalog Empty = new(new Dictionary<string, string>(StringComparer.Ordinal),
-        new Dictionary<string, long>(StringComparer.Ordinal), null, 0, []);
+        new Dictionary<string, long>(StringComparer.Ordinal), null, 0, [], new Dictionary<string, TextureFacts>(StringComparer.Ordinal));
 
     private readonly Dictionary<string, string> _stock;
     private readonly Dictionary<string, long> _bytes;
     private readonly List<(int Index, int Length, string Title)> _titled;
 
+    private readonly Dictionary<string, TextureFacts> _textures;
+
     private StockCatalog(Dictionary<string, string> stock, Dictionary<string, long> bytes, HashSet<int>? untitled, int icons,
-        List<(int Index, int Length, string Title)> titled) =>
-        (_stock, _bytes, UntitledIcons, IconCount, _titled) = (stock, bytes, untitled, icons, titled);
+        List<(int Index, int Length, string Title)> titled, Dictionary<string, TextureFacts> textures) =>
+        (_stock, _bytes, UntitledIcons, IconCount, _titled, _textures) = (stock, bytes, untitled, icons, titled, textures);
 
     /// <summary>Which icons of this firmware's stock icon container have no title, by position; null when the catalog does not say.</summary>
     public IReadOnlySet<int>? UntitledIcons { get; }
@@ -62,6 +65,29 @@ public sealed class StockCatalog
     /// <summary>The size of the stock file in bytes, or 0 when the catalog does not say.</summary>
     public long StockBytes(string logical) => _bytes.TryGetValue(logical, out long bytes) ? bytes : 0;
 
+    // The picture inside a stock background: its size, its format and the bytes of the plain .dds.
+    private readonly record struct TextureFacts(int Width, int Height, string Format, long Bytes);
+
+    /// <summary>
+    /// Whether <paramref name="dds"/>, a plain <c>.dds</c>, is a picture of the kind the stock background <paramref name="logical"/>
+    /// holds: the same size, pixel format and number of bytes (so also the same mipmaps). False when the catalog does not say.
+    /// </summary>
+    public bool FitsTexture(string logical, ReadOnlySpan<byte> dds)
+    {
+        if (!_textures.TryGetValue(logical, out TextureFacts stock) || dds.Length != stock.Bytes) return false;
+        PayloadFacts facts = PayloadCompat.Read(dds);
+        return facts.Kind == "dds" && facts.Width == stock.Width && facts.Height == stock.Height && FormatName(facts.Format) == FormatName(stock.Format);
+    }
+
+    // The catalogs name formats as the tools that measured them did; a DDS file says a number or a FourCC.
+    private static string FormatName(string format) => format switch
+    {
+        "dxgi71" or "BC1_UNORM" => "DXT1",
+        "dxgi98" => "BC7_UNORM",
+        "dxgi99" => "BC7_UNORM_SRGB",
+        _ => format,
+    };
+
     /// <summary>Every logical path the catalog has a stock hash for, in order.</summary>
     public IEnumerable<string> Paths => _stock.Keys.OrderBy(p => p, StringComparer.Ordinal);
 
@@ -87,10 +113,17 @@ public sealed class StockCatalog
             return Empty;
         var stock = new Dictionary<string, string>(StringComparer.Ordinal);
         var bytes = new Dictionary<string, long>(StringComparer.Ordinal);
+        var textures = new Dictionary<string, TextureFacts>(StringComparer.Ordinal);
         JsonValue assets = root["assets"];
         if (assets.Type == JsonType.Array)
             for (int i = 0; i < assets.Count; i++)
-                Add(stock, bytes, assets[i]);
+            {
+                JsonValue asset = assets[i];
+                Add(stock, bytes, asset);
+                if (asset.GetString("path") is not { } path || !IsTexture(path) || asset.GetString("format") is not { Length: > 0 } format) continue;
+                long plain = (long)asset.GetNumber(path.EndsWith(".zst", StringComparison.Ordinal) ? "stock_content_bytes" : "stock_bytes");
+                textures[path] = new TextureFacts(asset.GetInt("width"), asset.GetInt("height"), format, plain);
+            }
         JsonValue container = root["icon_container"];
         if (container.Type == JsonType.Object) Add(stock, bytes, container);
         HashSet<int>? untitled = null;
@@ -108,7 +141,7 @@ public sealed class StockCatalog
                 string title = row[2].AsString();
                 if (row.Count == 3 && index >= 0 && length > 0 && title.Length > 0) titled.Add((index, length, title));
             }
-        return stock.Count == 0 ? Empty : new StockCatalog(stock, bytes, untitled, container.GetInt("icons"), titled);
+        return stock.Count == 0 ? Empty : new StockCatalog(stock, bytes, untitled, container.GetInt("icons"), titled, textures);
     }
 
     /// <summary>

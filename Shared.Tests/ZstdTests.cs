@@ -106,5 +106,6 @@ public class ZstdTests
 
         Assert.Equal(data, Zstd.Decompress(frame));
         Assert.Equal(length, PayloadCompat.Read(frame).ContentSize);
+        Assert.Equal(new byte[] { 0x28, 0xB5, 0x2F, 0xFD, 0x80, 0x60 }, frame[..6]);   // as the console's own backgrounds
     }
 }

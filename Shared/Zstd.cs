@@ -47,16 +47,18 @@ public static class Zstd
 
     /// <summary>
     /// <paramref name="data"/> as one valid frame of uncompressed blocks: for a texture that has to be a <c>.zst</c> file but
-    /// was kept plain (<see cref="Decompress"/> gives it back). A few bytes longer than the data.
+    /// was kept plain (<see cref="Decompress"/> gives it back). A few bytes longer than the data. The frame header is the one of the
+    /// console's own backgrounds (ZstdWrap/README.md): a 4 MiB window, which a decoder that allows no larger one takes too.
     /// </summary>
     public static byte[] Store(ReadOnlySpan<byte> data)
     {
         int blocks = Math.Max(1, (data.Length + MaxBlockSize - 1) / MaxBlockSize);
-        var frame = new byte[9 + 3 * blocks + data.Length];
+        var frame = new byte[10 + 3 * blocks + data.Length];
         BinaryPrimitives.WriteUInt32LittleEndian(frame, FrameMagic);
-        frame[4] = 0xA0;   // a 4-byte content size and a single segment: no window descriptor, checksum or dictionary
-        BinaryPrimitives.WriteUInt32LittleEndian(frame.AsSpan(5), (uint)data.Length);
-        int at = 9;
+        frame[4] = 0x80;   // a 4-byte content size; no single segment, checksum or dictionary
+        frame[5] = 0x60;   // window descriptor: 4 MiB
+        BinaryPrimitives.WriteUInt32LittleEndian(frame.AsSpan(6), (uint)data.Length);
+        int at = 10;
         for (int i = 0; i < blocks; i++)
         {
             ReadOnlySpan<byte> block = data[(i * MaxBlockSize)..Math.Min(data.Length, (i + 1) * MaxBlockSize)];

@@ -792,9 +792,15 @@ internal static unsafe class Program
         byte* kFstype = stackalloc byte[] { (byte)'f', (byte)'s', (byte)'t', (byte)'y', (byte)'p', (byte)'e', 0 };
         byte* vExfatfs = stackalloc byte[] { (byte)'e', (byte)'x', (byte)'f', (byte)'a', (byte)'t', (byte)'f', (byte)'s', 0 };
         byte* kFrom = stackalloc byte[] { (byte)'f', (byte)'r', (byte)'o', (byte)'m', 0 };
-        byte* vDevice = stackalloc byte[] {
-            (byte)'/', (byte)'d', (byte)'e', (byte)'v', (byte)'/', (byte)'s', (byte)'s', (byte)'d', (byte)'0',
-            (byte)'.', (byte)'s', (byte)'y', (byte)'s', (byte)'t', (byte)'e', (byte)'m', (byte)'_', (byte)'e', (byte)'x', 0 };
+        // The device it is mounted from: the console has two copies and may be using the other one.
+        FreeBsdStatfs now = default;
+        ReadOnlySpan<byte> active = "/dev/ssd0.system_ex"u8;
+        fixed (byte* system = "/system_ex\0"u8)
+            if (PayloadMount.statfs(system, &now) == 0 && !HelperPaths.SpareSystemDevice(Span(now.f_mntfromname)).IsEmpty)
+                active = Span(now.f_mntfromname);
+        byte* vDevice = stackalloc byte[32];
+        for (int i = 0; i < active.Length; i++) vDevice[i] = active[i];
+        vDevice[active.Length] = 0;
         byte* kFspath = stackalloc byte[] { (byte)'f', (byte)'s', (byte)'p', (byte)'a', (byte)'t', (byte)'h', 0 };
         byte* vSystemEx = stackalloc byte[] {
             (byte)'/', (byte)'s', (byte)'y', (byte)'s', (byte)'t', (byte)'e', (byte)'m', (byte)'_', (byte)'e', (byte)'x', 0 };
@@ -806,7 +812,7 @@ internal static unsafe class Program
         byte* kIgnoreacl = stackalloc byte[] { (byte)'i', (byte)'g', (byte)'n', (byte)'o', (byte)'r', (byte)'e', (byte)'a', (byte)'c', (byte)'l', 0 };
 
         PayloadMount.SetIovecPair(&iov[0], kFstype, 7, vExfatfs, 8);
-        PayloadMount.SetIovecPair(&iov[2], kFrom, 5, vDevice, 20);
+        PayloadMount.SetIovecPair(&iov[2], kFrom, 5, vDevice, active.Length + 1);
         PayloadMount.SetIovecPair(&iov[4], kFspath, 7, vSystemEx, 11);
         PayloadMount.SetIovecPair(&iov[6], kLarge, 6, vYes, 4);
         PayloadMount.SetIovecPair(&iov[8], kTimezone, 9, vStatic, 7);
@@ -829,7 +835,7 @@ internal static unsafe class Program
 
     /// <summary>
     /// Mounts the unused copy of /system_ex read-only at <see cref="SpareFolder"/>. 0 when it is there and checked: from the
-    /// device meant, at that folder, read-only.
+    /// device meant, at that folder, read-only, and not the filesystem /system_ex is.
     /// </summary>
     private static int MountSpare()
     {
@@ -840,6 +846,7 @@ internal static unsafe class Program
             if (PayloadMount.statfs(system, &info) != 0 || !Equals(info.f_mntonname, "/system_ex")) return NoSuchDevice;
         ReadOnlySpan<byte> spare = HelperPaths.SpareSystemDevice(Span(info.f_mntfromname));
         if (spare.IsEmpty) return NoSuchDevice;
+        ulong used = *(ulong*)info.f_fsid;
         byte* device = stackalloc byte[64];
         for (int i = 0; i < spare.Length; i++) device[i] = spare[i];
         device[spare.Length] = 0;
@@ -849,7 +856,8 @@ internal static unsafe class Program
             KernelFile.sceKernelMkdir(at, 0x1FF);
             rc = PayloadMount.NmountExfat(device, at);
             if (rc != 0) { PayloadCrt.Syscall(PayloadCrt.SYS_rmdir, (long)(nint)at); return rc; }
-            if (SpareIsMounted(&info) && (info.f_flags & MntReadOnly) != 0 && Span(info.f_mntfromname).SequenceEqual(spare)) return 0;
+            if (SpareIsMounted(&info) && (info.f_flags & MntReadOnly) != 0 && Span(info.f_mntfromname).SequenceEqual(spare)
+                && (used == 0 || *(ulong*)info.f_fsid != used)) return 0;   // 0: the kernel does not say
         }
         UnmountSpare();
         return IoError;

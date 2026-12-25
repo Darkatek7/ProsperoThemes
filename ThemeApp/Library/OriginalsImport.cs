@@ -44,16 +44,18 @@ public sealed class OriginalsImport(ThemeApplier applier, StockCatalog stock, Fu
     // The name the same background has on the other side of 13.00.
     private static string Sibling(string texture) => texture.EndsWith(".zst", StringComparison.Ordinal) ? texture[..^4] : texture + ".zst";
 
-    public void Take(string logical, IOriginalsSource source)
+    /// <summary>True when the source had an original for <paramref name="logical"/>.</summary>
+    public bool Take(string logical, IOriginalsSource source)
     {
         try
         {
             bool wrong = false;
-            if (Try(logical, logical, source, ref wrong)) return;
-            if (StockCatalog.IsTexture(logical) && Try(logical, Sibling(logical), source, ref wrong)) return;
+            if (Try(logical, logical, source, ref wrong)) return true;
+            if (StockCatalog.IsTexture(logical) && Try(logical, Sibling(logical), source, ref wrong)) return true;
             if (wrong) Wrong++;
         }
         catch (Exception ex) { Error ??= logical.Split('/').Last() + ": " + ex.Message; }
+        return false;
     }
 
     // True when the source's file at <name> settled <logical>; <wrong> when there is one that is no known original.
@@ -94,8 +96,11 @@ public interface ISpareSystem : IOriginalsSource
     void Close();
 }
 
-/// <summary>What <see cref="SpareOriginals.Fetch"/> did. <see cref="Missing"/>: the files it looked for, by logical path.</summary>
-public sealed record SpareResult(SpareState State, IReadOnlyList<string> Missing, int Found = 0, string? Problem = null);
+/// <summary>
+/// What <see cref="SpareOriginals.Fetch"/> did. <see cref="Missing"/>: the files it looked for, by logical path;
+/// <see cref="NotFound"/>: those of them it has no original of.
+/// </summary>
+public sealed record SpareResult(SpareState State, IReadOnlyList<string> Missing, IReadOnlyList<string> NotFound, int Found = 0, string? Problem = null);
 
 /// <summary>
 /// Restore defaults with the originals the console still has itself: files without a backup come from the spare system copy first
@@ -107,27 +112,28 @@ public static class SpareOriginals
     public static SpareResult Fetch(ThemeApplier applier, StockCatalog stock, ThemePart parts, ISpareSystem spare,
         Func<IReadOnlyDictionary<string, (string Path, string Firmware)>> others)
     {
-        if (stock.Count == 0) return new SpareResult(SpareState.NoCatalog, []);
+        if (stock.Count == 0) return new SpareResult(SpareState.NoCatalog, [], []);
         List<string> missing = [];
         try
         {
             missing = applier.MissingOriginals(parts);
-            if (missing.Count == 0) return new SpareResult(SpareState.NotNeeded, missing);
+            if (missing.Count == 0) return new SpareResult(SpareState.NotNeeded, missing, []);
             try
             {
                 SpareState state = spare.Open(out string? problem);
-                if (state != SpareState.Read) return new SpareResult(state, missing, Problem: problem);
+                if (state != SpareState.Read) return new SpareResult(state, missing, missing, Problem: problem);
                 var import = new OriginalsImport(applier, stock, others);
+                var notFound = new List<string>();
                 for (int i = 0; i < missing.Count; i++)
                 {
                     applier.Progress?.Report(ThemeApplier.StepRecover, i + 1, missing.Count);
-                    import.Take(missing[i], spare);
+                    if (!import.Take(missing[i], spare)) notFound.Add(missing[i]);
                 }
-                return new SpareResult(SpareState.Read, missing, import.Imported + import.AlreadyThere + import.FromOther, import.Error);
+                return new SpareResult(SpareState.Read, missing, notFound, import.Imported + import.AlreadyThere + import.FromOther, import.Error);
             }
             finally { spare.Close(); }
         }
-        catch (Exception ex) { return new SpareResult(SpareState.Unavailable, missing, Problem: ex.Message); }
+        catch (Exception ex) { return new SpareResult(SpareState.Unavailable, missing, missing, Problem: ex.Message); }
     }
 
     /// <summary><see cref="Fetch"/>, then <see cref="ThemeApplier.RestoreOriginals(ThemePart)"/>, with one message for both.</summary>
@@ -135,11 +141,12 @@ public static class SpareOriginals
         Func<IReadOnlyDictionary<string, (string Path, string Firmware)>> others)
     {
         SpareResult found = Fetch(applier, stock, parts, spare, others);
-        ApplyResult result = applier.RestoreOriginals(parts);
+        // With the old helper nothing was looked for yet: the notice asks for a restart instead.
+        ApplyResult result = applier.RestoreOriginals(parts, found.State == SpareState.RestartNeeded ? null : found.NotFound);
         if (applier.NothingBackedUp)
             return (found.State == SpareState.NotNeeded
-                ? new ApplyResult(true, "Nothing to restore: the console’s files are the originals already.", [])
-                : new ApplyResult(false, RestoreLimits.NothingFound(found.State), []), found);
+                ? new ApplyResult(true, "Nothing to restore: there are no backups, and the system files the app knows are the originals already.", [])
+                : new ApplyResult(false, RestoreLimits.NothingFound(found.State, found.Problem), []), found);
         string note = found.Found > 0 ? $"{found.Found} original(s) came from the console’s spare system copy. " : "";
         if (found.Problem is { } problem) note += "Spare system copy: " + problem.TrimEnd('.') + ". ";
         return (note.Length > 0 ? result with { Message = note + result.Message } : result, found);

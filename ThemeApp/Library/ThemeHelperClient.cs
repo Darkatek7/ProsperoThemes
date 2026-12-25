@@ -452,9 +452,10 @@ public sealed class SpareSystem : ISpareSystem
     public SpareState Open(out string? problem)
     {
         problem = null;
+        _open = true;   // until the helper says otherwise: an answer that got lost may have been a yes
         string reply = ThemeHelperClient.SpareMount();
-        if (reply == "SPARE rc=0") { _open = true; return SpareState.Read; }
-        if (reply == "ERR unknown") return SpareState.RestartNeeded;
+        if (reply == "SPARE rc=0") return SpareState.Read;
+        if (reply == "ERR unknown") { _open = false; return SpareState.RestartNeeded; }
         problem = "it could not be opened (" + (reply.Length == 0 ? "no answer" : reply) + ")";
         return SpareState.Unavailable;
     }

@@ -106,13 +106,16 @@ launch evidence are recorded separately below.
   have an original as a backup (`ThemeApplier.MissingOriginals`), and looks for them in the console's spare system copy.
   - **The spare system copy** (helper v12, `SPARE MOUNT`): a console has `/system_ex` twice (`/dev/ssd0.system_ex` and
     `/dev/ssd0.system_ex_b`) and uses one. The helper mounts the other read-only at `/data/prospero-themes/spare` while the app reads,
-    always through the helper, and the app unmounts it in every case. Measured on 13.00 (2026-12-25): the spare copy held 13.20, and
+    always through the helper, and the app unmounts it afterwards, also after an error. If the app is killed meanwhile, the read-only
+    mount stays until the helper starts again or mounts it the next time. Measured on 13.00 (2026-12-25): the spare copy held 13.20, and
     all 46 files the catalogs know were originals.
   - **What is taken** (`OriginalsImport`, the same code as the USB import): this firmware's file by size and SHA-256 becomes the
     backup. Another firmware's known original does for the icon container (put back by name) and for the backgrounds
     (`ImportOtherTexture`): those are `.dds` before 13.00 and `.dds.zst` since, and the 12.40 and 13.00 files are not the same bytes, so
-    they are converted (unpacked, or stored as an uncompressed Zstandard frame), have to match the console's file in size and texture
-    format, and never count as this firmware's original.
+    they are converted (unpacked, or stored as an uncompressed Zstandard frame). The picture has to have the size, format and byte
+    count this firmware's catalog says (`StockCatalog.FitsTexture`); from 12.x to 13.x that leaves out `Library_BG_blue_Low_Angle_001`,
+    `bg_NPXS40053` and `bg_image_load_error`. It never counts as this firmware's original, is kept with its SHA-256 and written only
+    when that still matches, and never on a firmware without a catalog.
   - **An older helper** (v11, still running after an app update) answers `ERR unknown`: the app goes on with it for everything else and
     asks for a restart of the console only when files are missing.
   - **Not covered:** a title's own background (`pic0.dds`, not a system file) and firmware without a catalog.

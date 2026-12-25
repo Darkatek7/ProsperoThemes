@@ -95,7 +95,7 @@ start, so choose "Restore defaults" and press X to go ahead. It puts every chang
 app made before the first change. When there is no backup (another tool had themed the console first, or the backup is gone),
 the app looks for the original in the **console's own spare system copy**: a console keeps its system files twice, and theme
 tools change only the copy in use. The app opens the spare one read-only and takes a file only when its size and SHA-256 are
-those of a known original. Tile icons come back from the firmware's own copy. What is found nowhere stays as it is, and the app
+those of a known original. Tile icons this app changed come back from the firmware's own copy. What is found nowhere stays as it is, and the app
 says so. After updating to 01.000.045, restart the console once so the new theme helper can do this. The whole story, with what to
 do when originals are missing: [docs/restoring-originals.md](docs/restoring-originals.md).
 
@@ -112,7 +112,7 @@ under `backup/replaced/`), and Restore defaults then puts it back. The app canâ€
 Sony's and copyrighted.
 
 Backgrounds are plain `.dds` files before 13.00 and compressed `.dds.zst` files since. The app also takes those of the other kind when
-they are another firmware's known originals, and stores them the way this console needs them. Every other file except the icon
+they are another firmware's known originals of the same size and format (13 of 16 are), and stores them the way this console needs them. Every other file except the icon
 container (`Sce.PlayStation.PUI_UI3.rco`) is the same on all firmware the app knows. The icon container differs between firmware, and another firmware's copy
 must never be written over this console's. The import still takes it when it is the original of a firmware the app
 has a catalog for: Restore defaults then puts back from it, by name, the icons and sounds a theme changed, the way a

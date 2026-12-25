@@ -196,12 +196,17 @@ public static class RestoreLimits
         spare == SpareState.RestartNeeded && (missing | left) != NoOriginalKind.None ? (NoOriginalNotice.RestartNeeded, missing | left)
             : (NoOriginalNotice.NotFound, left);
 
-    /// <summary>The result of Restore defaults on a console without any backup when none was found either.</summary>
-    public static string NothingFound(SpareState spare) => spare switch
+    /// <summary>
+    /// The result of Restore defaults on a console without any backup when none was found either. <paramref name="problem"/>: what went
+    /// wrong while the app looked, if anything did; then it doesn't claim there are none.
+    /// </summary>
+    public static string NothingFound(SpareState spare, string? problem = null) => spare switch
     {
         SpareState.RestartNeeded => "There are no backups yet. Restart the console once and try again: the app then looks in the console’s spare system copy.",
         SpareState.NoCatalog => "There are no backups, and this app doesn’t know the originals of your firmware yet. Please send a firmware report.",
         SpareState.Unavailable => "There are no backups, and the console’s spare system copy could not be read. Nothing was changed.",
+        SpareState.Read when problem is not null =>
+            "There are no backups, and reading the console’s spare system copy failed: " + problem.TrimEnd('.') + ". Nothing was changed.",
         _ => "There are no backups, and the console’s spare system copy has no originals either. Nothing was changed.",
     };
 

@@ -551,7 +551,11 @@ public sealed class ThemeApplier
     /// them brings back both, the music too. Some parts leave the theme applied (state "restore-parts" keeps its pack)
     /// unless the look shows nothing any more.
     /// </summary>
-    public ApplyResult RestoreOriginals(ThemePart parts)
+    /// <param name="notFound">
+    /// Files known to be changed that no original was found for (<see cref="SpareOriginals"/>): the ones this restore has no backup,
+    /// record or replacement of are listed in <see cref="NoOriginal"/> too.
+    /// </param>
+    public ApplyResult RestoreOriginals(ThemePart parts, IReadOnlyList<string>? notFound = null)
     {
         bool all = (parts & ThemePart.All) == ThemePart.All;
         if ((parts & (ThemePart.Icons | ThemePart.Sounds)) != 0) parts |= ThemePart.Icons | ThemePart.Sounds;
@@ -625,6 +629,10 @@ public sealed class ThemeApplier
                     errors.Add($"{device}: {ex.Message}");
                 }
             }
+
+            var visited = new HashSet<string>(plans.Select(p => p.Logical).Concat(orphans.Select(o => o.Logical)), StringComparer.Ordinal);
+            foreach (string logical in notFound ?? [])
+                if (visited.Add(logical) && !NoOriginal.Contains(logical)) NoOriginal.Add(logical);
 
             List<LookLayer> left = all || look is null ? new List<LookLayer>() : Look.Without(look, parts);
             try
@@ -741,11 +749,7 @@ public sealed class ThemeApplier
         }
         string path = OtherFirmwarePath(logical);
         if (_files.Exists(path) && _files.Hash(path) == ThemePack.Hash(payload)) return OriginalImport.AlreadyThere;
-        _files.CreateDirectoryRecursive(ParentOf(path));
-        _files.WriteAllBytes(path + ".tmp", payload);
-        _files.Move(path + ".tmp", path);
-        if (_files.Hash(path) != ThemePack.Hash(payload))
-            throw new InvalidOperationException($"{path} does not match what was written");
+        KeepOther(path, payload, ThemePack.Hash(payload));
         AddToIndex(logical);   // so Restore defaults visits the container also when it has no backup
         return OriginalImport.OtherFirmware;
     }
@@ -754,8 +758,9 @@ public sealed class ThemeApplier
     /// Keeps <paramref name="data"/>, a background that is another firmware's original (the caller checked it against that
     /// firmware's catalog; <paramref name="source"/> is its path there), as what Restore defaults puts back. The picture is the
     /// console's own kind, only the file is another firmware's: a plain <c>.dds</c> is stored as <c>.zst</c> for a console that
-    /// wants one and the other way round. It has to have the size and texture format of the console's file. It never becomes
-    /// this firmware's original: a real one found later replaces it. Only the data root is written.
+    /// wants one and the other way round. The picture has to be of the kind this firmware's catalog says (<see cref="StockCatalog.FitsTexture"/>);
+    /// the live file is a theme's and says nothing. It never becomes this firmware's original: a real one found later replaces it.
+    /// Only the data root is written.
     /// </summary>
     public OriginalImport ImportOtherTexture(string logical, string source, ReadOnlySpan<byte> data)
     {
@@ -763,32 +768,43 @@ public sealed class ThemeApplier
             || !AssetRoots.TryResolve(logical, out string device, out _) || !_files.Exists(device))
             return OriginalImport.NotListed;
         bool packed = logical.EndsWith(".zst", StringComparison.Ordinal), given = source.EndsWith(".zst", StringComparison.Ordinal);
-        byte[] texture;
-        try { texture = packed == given ? data.ToArray() : packed ? Zstd.Store(data) : Zstd.Decompress(data); }
+        byte[] plain;
+        try { plain = given ? Zstd.Decompress(data) : data.ToArray(); }
         catch (InvalidDataException) { return OriginalImport.NotStock; }
-        using (FileBytes live = _files.ReadFile(device))
-            if (PayloadCompat.Mismatch(texture, live.Span) is not null) return OriginalImport.NotStock;
+        if (!Stock.FitsTexture(logical, plain)) return OriginalImport.NotStock;
+        byte[] texture = !packed ? plain : given ? data.ToArray() : Zstd.Store(plain);
         string path = OtherFirmwarePath(logical), hash = ThemePack.Hash(texture);
-        if (_files.Exists(path) && _files.Hash(path) == hash) { AddToIndex(logical); return OriginalImport.AlreadyThere; }
-        _files.CreateDirectoryRecursive(ParentOf(path));
-        _files.WriteAllBytes(path + ".tmp", texture);
-        _files.Move(path + ".tmp", path);
-        if (_files.Hash(path) != hash) throw new InvalidOperationException($"{path} does not match what was written");
+        if (_files.Exists(path) && _files.Hash(path) == hash && KeptHash(path) == hash) { AddToIndex(logical); return OriginalImport.AlreadyThere; }
+        KeepOther(path, texture, hash);
         AddToIndex(logical);
         return OriginalImport.OtherFirmware;
     }
 
+    // Writes a file of another firmware under the data root: read back before it gets its name, with its SHA-256 next to it.
+    private void KeepOther(string path, byte[] data, string hash)
+    {
+        _files.CreateDirectoryRecursive(ParentOf(path));
+        _files.WriteAllBytes(path + ".tmp", data);
+        if (_files.Hash(path + ".tmp") != hash) throw new InvalidOperationException($"{path} does not match what was written");
+        _files.WriteAllBytes(path + ".sha256", System.Text.Encoding.ASCII.GetBytes(hash));
+        _files.Move(path + ".tmp", path);
+    }
+
+    // The SHA-256 KeepOther noted for the file, empty when there is none.
+    private string KeptHash(string path) =>
+        _files.Exists(path + ".sha256") ? System.Text.Encoding.ASCII.GetString(_files.ReadAllBytes(path + ".sha256")).Trim() : "";
+
     // Restore defaults for a background without an original of this firmware: another firmware's (ImportOtherTexture). Null when
-    // there is none, or when it no longer fits the console's file; false when the console already shows it.
+    // there is none that is intact, and on a firmware without a catalog: the console's file may be that firmware's own then. False
+    // when the console already shows it.
     private bool? PutBackTexture(string device, string logical)
     {
         string path = OtherFirmwarePath(logical);
-        if (!_files.Exists(path)) return null;
+        if (!Stock.TryStock(logical, out _) || !_files.Exists(path)) return null;
         using FileBytes texture = _files.ReadFile(path);
         string hash = ThemePack.Hash(texture.Span);
+        if (KeptHash(path) != hash) return null;
         if (_files.Hash(device) == hash) return false;
-        using (FileBytes live = _files.ReadFile(device))
-            if (PayloadCompat.Mismatch(texture.Span, live.Span) is not null) return null;
         WriteVerified(device, texture.Span, hash);
         _putBackTextures++;
         return true;

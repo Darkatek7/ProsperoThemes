@@ -1779,6 +1779,10 @@ public class ThemeApplierTests
 
     private const string PlainHub = "vsh_asset/bg_hub_default.dds", PackedHub = PlainHub + ".zst";
 
+    // A catalog with one background and what it says about the picture.
+    private static StockCatalog TextureCatalog(string logical, byte[] stock, string format = "BC7_UNORM", long bytes = 400) => StockCatalog.Parse(
+        $$"""{"firmware":"13.00","assets":[{"path":"{{logical}}","stock_bytes":{{stock.Length}},"stock_content_bytes":{{bytes}},"width":3840,"height":2160,"format":"{{format}}","stock_sha256":"{{Sha(stock)}}"}]}""");
+
     [Theory]
     [InlineData(true)]    // 13.x with 12.x in the spare copy
     [InlineData(false)]   // 12.x with 13.x in the spare copy
@@ -1788,7 +1792,7 @@ public class ThemeApplierTests
         byte[] InFormat(byte[] dds, string path) => path.EndsWith(".zst", StringComparison.Ordinal) ? Zstd.Store(dds) : dds;
         byte[] stock = InFormat(PlainDds(1), mine), theme = InFormat(PlainDds(2), mine), other = InFormat(PlainDds(3), theirs);
         var fake = DeviceWithLive(("/system_ex/" + mine, theme));
-        StockCatalog catalog = CatalogWithSize(mine, stock);
+        StockCatalog catalog = TextureCatalog(mine, stock);
         Func<IReadOnlyDictionary<string, (string, string)>> known = () => new Dictionary<string, (string, string)> { [Sha(other)] = (theirs, "12.40") };
 
         var (result, found, applier) = RestoreWithSpare(fake, catalog, new FakeSpare((theirs, other)), known);
@@ -1821,12 +1825,125 @@ public class ThemeApplierTests
         var fake = DeviceWithLive(("/system_ex/" + PackedHub, theme));
         foreach (byte[] candidate in new[] { longer, unknown })
         {
-            var (result, found, _) = RestoreWithSpare(fake, CatalogWithSize(PackedHub, stock), new FakeSpare((PlainHub, candidate)),
+            var (result, found, _) = RestoreWithSpare(fake, TextureCatalog(PackedHub, stock), new FakeSpare((PlainHub, candidate)),
                 () => new Dictionary<string, (string, string)> { [Sha(longer)] = (PlainHub, "12.40") });
             Assert.False(result.Success);
             Assert.Equal(0, found.Found);
             Assert.Equal(theme, fake.Files["/system_ex/" + PackedHub]);
         }
+    }
+
+    private static Func<IReadOnlyDictionary<string, (string, string)>> Known(string path, byte[] file) =>
+        () => new Dictionary<string, (string, string)> { [Sha(file)] = (path, "12.40") };
+
+    [Theory]
+    [InlineData("DXT1", 400)]        // the same bytes in another format (Library_BG_blue_Low_Angle_001)
+    [InlineData("BC7_UNORM", 300)]   // with mipmaps this firmware's file does not have (bg_NPXS40053)
+    [InlineData("BC7_UNORM", 0)]     // the catalog does not say
+    public void The_catalog_decides_whether_another_firmwares_background_fits_not_the_theme(string format, long bytes)
+    {
+        byte[] stock = Zstd.Store(PlainDds(1)), theme = Zstd.Store(PlainDds(2)), other = PlainDds(3);
+        var fake = DeviceWithLive(("/system_ex/" + PackedHub, theme));
+
+        var (_, found, _) = RestoreWithSpare(fake, TextureCatalog(PackedHub, stock, format, bytes), new FakeSpare((PlainHub, other)), Known(PlainHub, other));
+
+        Assert.Equal(new[] { PackedHub }, found.NotFound);
+        Assert.Equal(theme, fake.Files["/system_ex/" + PackedHub]);
+    }
+
+    [Fact]
+    public void A_smaller_theme_does_not_keep_the_right_background_out()
+    {
+        byte[] stock = Zstd.Store(PlainDds(1)), theme = Zstd.Store(PlainDds(2, width: 1920)[..300]), other = PlainDds(3);
+        var fake = DeviceWithLive(("/system_ex/" + PackedHub, theme));
+
+        var (result, _, _) = RestoreWithSpare(fake, TextureCatalog(PackedHub, stock), new FakeSpare((PlainHub, other)), Known(PlainHub, other));
+
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(Zstd.Store(other), fake.Files["/system_ex/" + PackedHub]);
+    }
+
+    [Fact]
+    public void A_background_of_another_firmware_is_not_put_over_a_firmware_no_catalog_knows()
+    {
+        byte[] stock = Zstd.Store(PlainDds(1)), theme = Zstd.Store(PlainDds(2)), other = PlainDds(3), next = Zstd.Store(PlainDds(5));
+        var fake = DeviceWithLive(("/system_ex/" + PackedHub, theme));
+        RestoreWithSpare(fake, TextureCatalog(PackedHub, stock), new FakeSpare((PlainHub, other)), Known(PlainHub, other));
+
+        fake.Files["/system_ex/" + PackedHub] = next;   // a system update wrote its own file
+        RestoreWithSpare(fake, StockCatalog.Empty, new FakeSpare());
+
+        Assert.Equal(next, fake.Files["/system_ex/" + PackedHub]);
+    }
+
+    [Fact]
+    public void A_damaged_copy_of_another_firmwares_background_is_not_written_but_fetched_again()
+    {
+        byte[] stock = Zstd.Store(PlainDds(1)), theme = Zstd.Store(PlainDds(2)), other = PlainDds(3);
+        var fake = DeviceWithLive(("/system_ex/" + PackedHub, theme));
+        StockCatalog catalog = TextureCatalog(PackedHub, stock);
+        RestoreWithSpare(fake, catalog, new FakeSpare((PlainHub, other)), Known(PlainHub, other));
+        string kept = fake.Files.Keys.Single(k => k.EndsWith(".p5stock", StringComparison.Ordinal));
+        fake.Files[kept][200] ^= 1;
+        fake.Files["/system_ex/" + PackedHub] = theme;
+
+        var (_, _, applier) = RestoreWithSpare(fake, catalog, new FakeSpare());
+        Assert.Equal(theme, fake.Files["/system_ex/" + PackedHub]);
+        Assert.Equal(new[] { PackedHub }, applier.NoOriginal);
+
+        RestoreWithSpare(fake, catalog, new FakeSpare((PlainHub, other)), Known(PlainHub, other));
+        Assert.Equal(Zstd.Store(other), fake.Files["/system_ex/" + PackedHub]);
+    }
+
+    [Fact]
+    public void Files_found_nowhere_are_told_also_when_others_came_back()
+    {
+        const string Second = "vsh_asset/bgm_home.at9";
+        byte[] stock = Live("stock"), music = Encoding.UTF8.GetBytes("music");
+        var fake = DeviceWithLive((Dev1, Zst("theme")), ("/system_ex/" + Second, Encoding.UTF8.GetBytes("other tool's music")));
+        StockCatalog catalog = StockCatalog.Parse(
+            $$"""{"firmware":"13.00","assets":[{"path":"{{Path1}}","stock_bytes":{{stock.Length}},"stock_sha256":"{{Sha(stock)}}"},{"path":"{{Second}}","stock_bytes":{{music.Length}},"stock_sha256":"{{Sha(music)}}"}]}""");
+
+        var (result, found, applier) = RestoreWithSpare(fake, catalog, new FakeSpare((Path1, stock)));
+
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(stock, fake.Files[Dev1]);
+        Assert.Equal(new[] { Second }, found.NotFound);
+        Assert.Equal(new[] { Second }, applier.NoOriginal);
+        Assert.Contains("no original found", result.Message);
+    }
+
+    [Fact]
+    public void Without_backups_a_read_that_fails_does_not_claim_there_are_no_originals()
+    {
+        byte[] stock = Live("stock");
+        var fake = DeviceWithLive((Dev1, Zst("theme")));
+
+        var (result, _, _) = RestoreWithSpare(fake, CatalogWithSize(Path1, stock), new FakeSpare((Path1, stock)) { Failing = Path1 });
+
+        Assert.False(result.Success);
+        Assert.Contains("connection lost", result.Message);
+        Assert.DoesNotContain("no originals either", result.Message);
+    }
+
+    [Fact]
+    public void The_bundled_catalogs_say_which_backgrounds_survive_the_step_to_13()
+    {
+        string folder = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "catalog");
+        StockCatalog thirteen = StockCatalog.Parse(File.ReadAllText(Path.Combine(folder, "13.00.json")));
+        byte[] Dds(int bytes, int dxgi)
+        {
+            byte[] dds = new byte[bytes];
+            PlainDds(0)[..148].CopyTo(dds, 0);
+            BitConverter.GetBytes(dxgi).CopyTo(dds, 128);
+            return dds;
+        }
+
+        Assert.True(thirteen.FitsTexture(PackedHub, Dds(8294548, 98)));
+        Assert.True(thirteen.FitsTexture("vsh_asset/bg_NPXS40037.dds.zst", Dds(8294548, 98)));
+        Assert.False(thirteen.FitsTexture(PackedHub, Dds(8294548, 71)));
+        Assert.False(thirteen.FitsTexture("vsh_asset/bg_NPXS40053.dds.zst", Dds(11060772, 98)));
+        Assert.False(thirteen.FitsTexture("vsh_asset/bg_image_load_error.dds.zst", Dds(8294548, 99)));
     }
 
     [Fact]
