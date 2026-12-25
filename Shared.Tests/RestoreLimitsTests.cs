@@ -49,8 +49,8 @@ public class RestoreLimitsTests
     {
         string text = RestoreLimits.NoticeText(NoOriginalKind.Backgrounds | NoOriginalKind.IconsAndSounds | NoOriginalKind.Music);
 
-        Assert.Equal("Another tool changed this console before Prospero Themes, so some originals are gone. " +
-            "Restore defaults can’t bring back the old backgrounds, icons, sounds and home music: they stay as that theme left them.", text);
+        Assert.Equal("Another tool changed this console before Prospero Themes, so there is no backup of the original backgrounds, icons, sounds " +
+            "and home music. Restore defaults can look for them in the console’s own spare system copy.", text);
         Assert.DoesNotContain("theme that has the originals", text);   // no such theme is published
     }
 
@@ -60,7 +60,7 @@ public class RestoreLimitsTests
         string text = RestoreLimits.NoticeText(NoOriginalKind.IconsAndSounds);
 
         Assert.DoesNotContain("background", text);
-        Assert.Contains("the old icons and sounds: they stay", text);
+        Assert.Contains("the original icons and sounds.", text);
     }
 
     [Fact]
@@ -76,13 +76,13 @@ public class RestoreLimitsTests
     [Fact]
     public void The_restore_result_leads_with_the_kinds_that_stay()
     {
-        Assert.Equal("Backgrounds stay as another tool’s theme left them. ",
+        Assert.Equal("Backgrounds stay as they are: no original found. ",
             RestoreLimits.ResultLine(NoOriginalKind.Backgrounds));
-        Assert.Equal("Home music stays as another tool’s theme left it. ",
+        Assert.Equal("Home music stays as it is: no original found. ",
             RestoreLimits.ResultLine(NoOriginalKind.Music));
-        Assert.Equal("Backgrounds and home music stay as another tool’s theme left them. ",
+        Assert.Equal("Backgrounds and home music stay as they are: no original found. ",
             RestoreLimits.ResultLine(NoOriginalKind.Backgrounds | NoOriginalKind.Music));
-        Assert.Equal("Icons and sounds stay as another tool’s theme left them. ",
+        Assert.Equal("Icons and sounds stay as they are: no original found. ",
             RestoreLimits.ResultLine(NoOriginalKind.IconsAndSounds));
     }
 
@@ -94,7 +94,7 @@ public class RestoreLimitsTests
         Assert.Equal("backgrounds and other files", RestoreLimits.ShortNames(kinds));
         Assert.Equal("backgrounds and home music", RestoreLimits.ShortNames(NoOriginalKind.Backgrounds | NoOriginalKind.Music));
         Assert.StartsWith("Backgrounds and other files stay", RestoreLimits.ResultLine(kinds));
-        Assert.Contains("the old backgrounds, tile icons and home music:", RestoreLimits.NoticeText(kinds));
+        Assert.Contains("the original backgrounds, tile icons and home music.", RestoreLimits.NoticeText(kinds));
     }
 
     [Fact]
@@ -104,9 +104,9 @@ public class RestoreLimitsTests
 
         Assert.Contains("backgrounds", RestoreLimits.RowText(kinds));
         Assert.DoesNotContain("Put every background", RestoreLimits.RowText(kinds));
-        Assert.Equal("Puts back what Prospero Themes changed; your theme library stays as it is. The old backgrounds, icons and sounds " +
-            "can’t come back: another tool’s theme left them.", RestoreLimits.DialogText(kinds));
-        Assert.Contains("The old backgrounds, icons and sounds can’t come back", RestoreLimits.PartsDialogText(kinds));
+        Assert.Equal("Puts back what Prospero Themes changed; your theme library stays as it is. There is no backup of the original backgrounds, " +
+            "icons and sounds, so the app looks in the console’s spare system copy.", RestoreLimits.DialogText(kinds));
+        Assert.Contains("There is no backup of the original backgrounds, icons and sounds", RestoreLimits.PartsDialogText(kinds));
     }
 
     [Theory]
@@ -118,12 +118,46 @@ public class RestoreLimitsTests
     public void Every_text_is_short(NoOriginalKind kinds)
     {
         // The notice is a dialog body (five lines of about 60 characters), the result leads a two-line toast, the row is one line.
-        Assert.InRange(RestoreLimits.NoticeText(kinds).Length, 1, 300);
+        foreach (NoOriginalNotice notice in Enum.GetValues<NoOriginalNotice>())
+            Assert.InRange(RestoreLimits.NoticeText(kinds, notice).Length, 1, 300);
         Assert.InRange(RestoreLimits.ResultLine(kinds).Length, 1, 150);
         Assert.InRange(RestoreLimits.RowText(kinds).Length, 1, 80);
         // The Restore questions: five lines of the dialog, the parts one with its first sentences.
         Assert.InRange(RestoreLimits.DialogText(kinds).Length, 1, 260);
         Assert.InRange(RestoreLimits.PartsDialogText(kinds).Length, 1, 260);
+    }
+
+    [Fact]
+    public void What_no_console_copy_had_says_why_the_app_does_not_bring_it()
+    {
+        string text = RestoreLimits.NoticeText(NoOriginalKind.Backgrounds, NoOriginalNotice.NotFound);
+
+        Assert.Contains("copyright", text);
+        Assert.Contains("import your own backup from a USB drive", text);
+    }
+
+    [Fact]
+    public void After_a_restore_the_old_helper_asks_for_a_restart_before_anything_counts_as_gone()
+    {
+        Assert.Equal((NoOriginalNotice.RestartNeeded, NoOriginalKind.Backgrounds | NoOriginalKind.Music),
+            RestoreLimits.AfterRestoreNotice(SpareState.RestartNeeded, NoOriginalKind.Backgrounds | NoOriginalKind.Music, NoOriginalKind.Music));
+        Assert.Equal((NoOriginalNotice.NotFound, NoOriginalKind.Music),
+            RestoreLimits.AfterRestoreNotice(SpareState.Read, NoOriginalKind.Backgrounds | NoOriginalKind.Music, NoOriginalKind.Music));
+        // Everything came back: nothing to tell.
+        Assert.Equal(NoOriginalKind.None, RestoreLimits.AfterRestoreNotice(SpareState.Read, NoOriginalKind.Backgrounds, NoOriginalKind.None).Kinds);
+        Assert.Equal(NoOriginalKind.None, RestoreLimits.AfterRestoreNotice(SpareState.RestartNeeded, NoOriginalKind.None, NoOriginalKind.None).Kinds);
+    }
+
+    [Fact]
+    public void The_message_of_a_new_version_shows_once_and_not_on_a_first_install()
+    {
+        AppSettings old = AppSettings.Parse("""{"device_id":"abcdefgh1234"}""", () => "unused-id-0000");
+        Assert.True(old.ShowsNews(hadSettings: true));
+        Assert.False(old.ShowsNews(hadSettings: false));
+
+        AppSettings seen = AppSettings.Parse((old with { NewsSeen = AppSettings.News }).Serialize(), () => "unused-id-0000");
+        Assert.False(seen.ShowsNews(hadSettings: true));
+        Assert.DoesNotContain("news_seen", old.Serialize());
     }
 
     [Fact]

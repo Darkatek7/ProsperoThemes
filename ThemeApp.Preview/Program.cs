@@ -394,13 +394,25 @@ if (args.Contains("--screenshots"))
     // The first apply on a console another tool had themed: the notice says once what Restore defaults cannot bring back, then the
     // restart question the same apply asked for opens.
     renderer.NoOriginalKinds = NoOriginalKind.Backgrounds | NoOriginalKind.IconsAndSounds | NoOriginalKind.Music;
+    renderer.SetNotice(NoOriginalNotice.NoBackup, renderer.NoOriginalKinds);
     browser.TellNoOriginal();
     browser.AskRestartShell();
     Save("dialog-no-original", ThemeView.Detail, DialogKind.NoOriginal);
     browser.Update(press); Save("dialog-no-original-then-restart", ThemeView.Detail, DialogKind.RestartShell);
     browser.Update(back); browser.TakeAction();
     renderer.NoOriginalKinds = NoOriginalKind.IconsAndSounds;
+    renderer.SetNotice(NoOriginalNotice.NoBackup, renderer.NoOriginalKinds);
     browser.TellNoOriginal(); Save("dialog-no-original-icons", ThemeView.Detail, DialogKind.NoOriginal);
+    browser.Update(press);
+    // After Restore defaults: with every kind, the longest texts; then the message this version shows once.
+    const NoOriginalKind every = NoOriginalKind.Backgrounds | NoOriginalKind.AppBackgrounds | NoOriginalKind.TileIcons | NoOriginalKind.IconsAndSounds | NoOriginalKind.Music | NoOriginalKind.Other;
+    renderer.SetNotice(NoOriginalNotice.NotFound, every);
+    browser.TellNoOriginal(); Save("dialog-restore-not-found", ThemeView.Detail, DialogKind.NoOriginal);
+    browser.Update(press);
+    renderer.SetNotice(NoOriginalNotice.RestartNeeded, every);
+    browser.TellNoOriginal(); Save("dialog-restore-restart", ThemeView.Detail, DialogKind.NoOriginal);
+    browser.Update(press);
+    browser.TellNews(); Save("dialog-news", ThemeView.Detail, DialogKind.News);
     browser.Update(press);
     renderer.NoOriginalKinds = NoOriginalKind.None;
     // A pack without previews: stand-in tiles on its cover, the same as before the tiles got icons.
@@ -643,7 +655,7 @@ if (args.Contains("--screenshots"))
     renderer.CatalogSource = CatalogSource.None; Save("system-catalog-none", ThemeView.System);
     renderer.Firmware = "";
     // The store knows of a later release (AppUpdate): the version row says so.
-    renderer.AppVersion = "01.000.044";
+    renderer.AppVersion = "01.000.045";
     renderer.NewerVersion = "01.000.022"; Save("system-update", ThemeView.System);
     renderer.NewerVersion = "";
     renderer.UpdateState = AppUpdate.State.None;
@@ -681,7 +693,7 @@ if (args.Contains("--screenshots"))
     browser.Update(up);
     renderer.NewerVersion = "01.000.027";
     renderer.UpdateState = AppUpdate.State.Ready;
-    renderer.AppUpdateText = AppUpdate.DialogText("01.000.045", "01.000.044", 8_576_241);
+    renderer.AppUpdateText = AppUpdate.DialogText("01.000.046", "01.000.045", 8_576_241);
     Save("system-app-update", ThemeView.System);
     browser.Update(press, appUpdate: AppUpdate.State.Ready); Save("dialog-app-update", ThemeView.System, DialogKind.AppUpdate);
     browser.Update(down, appUpdate: AppUpdate.State.Ready); Save("dialog-app-update-cancel", ThemeView.System, DialogKind.AppUpdate);

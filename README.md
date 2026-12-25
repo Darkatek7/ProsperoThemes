@@ -92,12 +92,14 @@ System tab, where X switches between the two. Themes without an app background g
 
 **Restore defaults** is the last row on the System tab. X opens a dialog that asks first. Cancel is selected at the
 start, so choose "Restore defaults" and press X to go ahead. It puts every changed file back from the backups the
-app made before the first change. When a backup is gone, tile icons come back from the firmware's own copy; any
-other file the app can no longer find an original for is left as it is. On a console another tool had already themed
-before Prospero Themes ran, the app has no copy of those originals: the first apply or restore that meets them says so
-once ("This console had another theme"), and from then on the Restore defaults row and question say which kinds stay,
-for example the old backgrounds and home music. System icons and sounds can still come back by applying a theme that
-brings the original icons and sounds, or from an original icon container on USB (below). Applying a theme starts from the defaults too: whatever an earlier theme changed
+app made before the first change. When there is no backup (another tool had themed the console first, or the backup is gone),
+the app looks for the original in the **console's own spare system copy**: a console keeps its system files twice, and theme
+tools change only the copy in use. The app opens the spare one read-only and takes a file only when its size and SHA-256 are
+those of a known original. Tile icons this app changed come back from the firmware's own copy. What is found nowhere stays as it is, and the app
+says so. After updating to 01.000.045, restart the console once so the new theme helper can do this. The whole story, with what to
+do when originals are missing: [docs/restoring-originals.md](docs/restoring-originals.md).
+
+Applying a theme starts from the defaults too: whatever an earlier theme changed
 and the new one does not cover goes back to its original first, so themes never stack.
 
 **Originals from USB.** A file stays themed when the console no longer has its original, for example when a backup was
@@ -106,10 +108,12 @@ firmware, for example the app's own backups from before (`/data/prospero-themes/
 drive under `prospero-themes/originals/`, in the same folders (`prospero-themes/originals/vsh_asset/...`), and run the
 USB import. The app takes a file only when its size and SHA-256 are exactly those of your firmware's original (from the
 bundled catalog); anything else is skipped and counted. An imported original replaces the backup (the old one is kept
-under `backup/replaced/`), and Restore defaults then puts it back. The app does not provide these files.
+under `backup/replaced/`), and Restore defaults then puts it back. The app can’t include these files: they are
+Sony's and copyrighted.
 
-Every file except the icon container (`Sce.PlayStation.PUI_UI3.rco`) is the same on all firmware the app knows, so the
-originals of another firmware do for those. The icon container differs between firmware, and another firmware's copy
+Backgrounds are plain `.dds` files before 13.00 and compressed `.dds.zst` files since. The app also takes those of the other kind when
+they are another firmware's known originals of the same size and format (13 of 16 are), and stores them the way this console needs them. Every other file except the icon
+container (`Sce.PlayStation.PUI_UI3.rco`) is the same on all firmware the app knows. The icon container differs between firmware, and another firmware's copy
 must never be written over this console's. The import still takes it when it is the original of a firmware the app
 has a catalog for: Restore defaults then puts back from it, by name, the icons and sounds a theme changed, the way a
 theme with the original icons and sounds does. An icon whose length several lost originals share, or one this firmware

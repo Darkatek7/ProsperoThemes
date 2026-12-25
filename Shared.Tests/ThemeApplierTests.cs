@@ -1342,7 +1342,7 @@ public class ThemeApplierTests
         ApplyResult restore = restorer.RestoreOriginals();
         Assert.Equal(Frame(1000, "two"), fake.Files[Dev1]);
         Assert.Equal(new[] { Path1 }, restorer.NoOriginal);
-        Assert.StartsWith("Backgrounds stay as another tool’s theme left them. ", restore.Message);
+        Assert.StartsWith("Backgrounds stay as they are: no original found. ", restore.Message);
         Assert.DoesNotContain(Path1, restore.Message);
     }
 
@@ -1601,6 +1601,367 @@ public class ThemeApplierTests
         Assert.DoesNotContain(fake.Files, f => f.Key.Contains("/" + ThemeApplier.OtherFirmwareFolder + "/", StringComparison.Ordinal));
     }
 
+    // ---- originals from the console's spare system copy (#17, #19) -----------
+
+    private sealed class FakeSpare(params (string Logical, byte[] Data)[] files) : ISpareSystem
+    {
+        private readonly Dictionary<string, byte[]> _files = files.ToDictionary(f => f.Logical, f => f.Data);
+        public SpareState State { get; init; } = SpareState.Read;
+        public string? Failing { get; init; }
+        public int Opened { get; private set; }
+        public int Closed { get; private set; }
+        public List<string> Reads { get; } = new();
+
+        public SpareState Open(out string? problem) { Opened++; problem = State == SpareState.Unavailable ? "it could not be opened (SPARE rc=-1)" : null; return State; }
+        public void Close() => Closed++;
+        public long Length(string logical) => _files.TryGetValue(logical, out byte[]? data) ? data.Length : -1;
+        public FileBytes Read(string logical)
+        {
+            Reads.Add(logical);
+            return logical == Failing ? throw new InvalidOperationException("connection lost") : FileBytes.Of((byte[])_files[logical].Clone());
+        }
+    }
+
+    private static readonly Func<IReadOnlyDictionary<string, (string Path, string Firmware)>> NoOthers =
+        () => new Dictionary<string, (string, string)>();
+
+    private static (ApplyResult Result, SpareResult Spare, ThemeApplier Applier) RestoreWithSpare(FakeDeviceFiles fake, StockCatalog catalog,
+        FakeSpare spare, Func<IReadOnlyDictionary<string, (string Path, string Firmware)>>? others = null, ThemePart parts = ThemePart.All)
+    {
+        var applier = new ThemeApplier(fake, () => FixedNow) { Stock = catalog };
+        var (result, found) = SpareOriginals.Restore(applier, catalog, parts, spare, others ?? NoOthers);
+        return (result, found, applier);
+    }
+
+    [Fact]
+    public void Without_any_backup_the_spare_copy_brings_the_original_back()
+    {
+        byte[] stock = Live("stock");
+        var fake = DeviceWithLive((Dev1, Zst("theme")));   // no backup, no index: another tool's theme
+        var spare = new FakeSpare((Path1, stock));
+
+        var (result, found, applier) = RestoreWithSpare(fake, CatalogWithSize(Path1, stock), spare);
+
+        Assert.True(result.Success, result.Message);
+        Assert.StartsWith("1 original(s) came from the console’s spare system copy. ", result.Message);
+        Assert.Equal((SpareState.Read, 1), (found.State, found.Found));
+        Assert.Equal(stock, fake.Files[Dev1]);
+        Assert.Equal(stock, fake.Files[Backup1]);
+        Assert.Empty(applier.NoOriginal);
+        Assert.Equal((1, 1), (spare.Opened, spare.Closed));
+    }
+
+    [Fact]
+    public void The_spare_copy_is_not_opened_when_the_backups_have_everything()
+    {
+        byte[] stock = Live("stock");
+        var fake = DeviceWithLive((Dev1, Zst("theme")));
+        fake.Files[Backup1] = stock;
+        Index(fake, Path1);
+        var spare = new FakeSpare((Path1, stock));
+
+        var (result, found, _) = RestoreWithSpare(fake, CatalogWithSize(Path1, stock), spare);
+
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(SpareState.NotNeeded, found.State);
+        Assert.Equal(0, spare.Opened);
+        Assert.Equal(stock, fake.Files[Dev1]);
+    }
+
+    [Fact]
+    public void An_untouched_console_has_nothing_to_restore_and_that_is_fine()
+    {
+        byte[] stock = Live("stock");
+        var fake = DeviceWithLive((Dev1, stock));
+
+        var (result, _, _) = RestoreWithSpare(fake, CatalogWithSize(Path1, stock), new FakeSpare());
+
+        Assert.True(result.Success);
+        Assert.Contains("originals already", result.Message);
+        Assert.Empty(fake.Writes);
+    }
+
+    [Fact]
+    public void A_themed_spare_copy_changes_nothing()
+    {
+        byte[] stock = Live("stock");
+        var fake = DeviceWithLive((Dev1, Zst("theme")));
+
+        var (result, found, applier) = RestoreWithSpare(fake, CatalogWithSize(Path1, stock), new FakeSpare((Path1, Zst("other"))));
+
+        Assert.False(result.Success);
+        // The notice (copyright, own backup from USB, guide) names it.
+        Assert.Equal(new[] { Path1 }, applier.NoOriginal);
+        Assert.Equal((NoOriginalNotice.NotFound, RestoreLimits.Of(Path1)),
+            RestoreLimits.AfterRestoreNotice(found.State, RestoreLimits.Of(found.Missing), RestoreLimits.Of(applier.NoOriginal)));
+        Assert.Contains("has no originals either", result.Message);
+        Assert.Equal(new[] { Path1 }, found.Missing);
+        Assert.Equal(Zst("theme"), fake.Files[Dev1]);
+        Assert.Empty(fake.Writes);
+    }
+
+    [Fact]
+    public void An_older_helper_leads_to_a_restart_and_the_rest_is_restored()
+    {
+        byte[] stock = Live("stock");
+        var fake = ThemedWithThemedBackup();
+        var spare = new FakeSpare((Path1, stock)) { State = SpareState.RestartNeeded };
+
+        var (_, found, applier) = RestoreWithSpare(fake, CatalogWithSize(Path1, stock), spare);
+
+        Assert.Equal(SpareState.RestartNeeded, found.State);
+        Assert.Equal(new[] { Path1 }, applier.NoOriginal);
+        Assert.Empty(spare.Reads);
+        Assert.Equal(1, spare.Closed);
+    }
+
+    [Fact]
+    public void A_read_that_fails_is_reported_and_the_copy_is_closed()
+    {
+        byte[] stock = Live("stock");
+        var fake = ThemedWithThemedBackup();
+        var spare = new FakeSpare((Path1, stock)) { Failing = Path1 };
+
+        var (result, _, _) = RestoreWithSpare(fake, CatalogWithSize(Path1, stock), spare);
+
+        Assert.Contains("connection lost", result.Message);
+        Assert.Equal(1, spare.Closed);
+        Assert.Equal(Zst("theme"), fake.Files[Dev1]);
+    }
+
+    [Fact]
+    public void Only_the_chosen_parts_are_looked_for()
+    {
+        byte[] stock = Live("stock");
+        var fake = DeviceWithLive((Dev1, Zst("theme")));
+        var spare = new FakeSpare((Path1, stock));
+
+        var (_, found, _) = RestoreWithSpare(fake, CatalogWithSize(Path1, stock), spare, parts: ThemePart.Tiles);
+
+        Assert.Equal(SpareState.NotNeeded, found.State);
+        Assert.Equal(0, spare.Opened);
+    }
+
+    [Fact]
+    public void Without_a_catalog_the_spare_copy_is_not_trusted()
+    {
+        var spare = new FakeSpare((Path1, Live("stock")));
+        var (result, found, _) = RestoreWithSpare(DeviceWithLive((Dev1, Zst("theme"))), StockCatalog.Empty, spare);
+
+        Assert.Equal(SpareState.NoCatalog, found.State);
+        Assert.Contains("firmware report", result.Message);
+        Assert.Equal(0, spare.Opened);
+    }
+
+    [Fact]
+    public void The_spare_copys_icon_container_of_another_firmware_puts_the_icons_back()
+    {
+        (byte[] theirs, byte[] stock, byte[] themed) = RcoStockTests.Firmwares();
+        var fake = DeviceWithLive((RcoDevice, themed));
+
+        var (result, found, applier) = RestoreWithSpare(fake, RcoStockTests.Catalog(Rco, stock), new FakeSpare((Rco, theirs)),
+            () => new Dictionary<string, (string, string)> { [Sha(theirs)] = (Rco, "13.20") });
+
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(1, found.Found);
+        Assert.Equal(stock, fake.Files[RcoDevice]);
+        Assert.Empty(applier.NoOriginal);
+    }
+
+    // A small BC7 texture: only its header is compared with the console's.
+    private static byte[] PlainDds(byte fill, int width = 3840)
+    {
+        var dds = new byte[400];
+        Array.Fill(dds, fill);
+        "DDS "u8.CopyTo(dds);
+        BitConverter.GetBytes(2160).CopyTo(dds, 12);
+        BitConverter.GetBytes(width).CopyTo(dds, 16);
+        "DX10"u8.CopyTo(dds.AsSpan(84));
+        BitConverter.GetBytes(98).CopyTo(dds, 128);
+        return dds;
+    }
+
+    private const string PlainHub = "vsh_asset/bg_hub_default.dds", PackedHub = PlainHub + ".zst";
+
+    // A catalog with one background and what it says about the picture.
+    private static StockCatalog TextureCatalog(string logical, byte[] stock, string format = "BC7_UNORM", long bytes = 400) => StockCatalog.Parse(
+        $$"""{"firmware":"13.00","assets":[{"path":"{{logical}}","stock_bytes":{{stock.Length}},"stock_content_bytes":{{bytes}},"width":3840,"height":2160,"format":"{{format}}","stock_sha256":"{{Sha(stock)}}"}]}""");
+
+    [Theory]
+    [InlineData(true)]    // 13.x with 12.x in the spare copy
+    [InlineData(false)]   // 12.x with 13.x in the spare copy
+    public void Backgrounds_come_back_across_the_firmware_that_compressed_them(bool consolePacked)
+    {
+        string mine = consolePacked ? PackedHub : PlainHub, theirs = consolePacked ? PlainHub : PackedHub;
+        byte[] InFormat(byte[] dds, string path) => path.EndsWith(".zst", StringComparison.Ordinal) ? Zstd.Store(dds) : dds;
+        byte[] stock = InFormat(PlainDds(1), mine), theme = InFormat(PlainDds(2), mine), other = InFormat(PlainDds(3), theirs);
+        var fake = DeviceWithLive(("/system_ex/" + mine, theme));
+        StockCatalog catalog = TextureCatalog(mine, stock);
+        Func<IReadOnlyDictionary<string, (string, string)>> known = () => new Dictionary<string, (string, string)> { [Sha(other)] = (theirs, "12.40") };
+
+        var (result, found, applier) = RestoreWithSpare(fake, catalog, new FakeSpare((theirs, other)), known);
+
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(1, found.Found);
+        Assert.Contains("1 background(s) came back from another firmware's originals", result.Message);
+        Assert.Equal(InFormat(PlainDds(3), mine), fake.Files["/system_ex/" + mine]);
+        Assert.Empty(applier.NoOriginal);
+
+        // Again: it already shows, so the spare copy is not needed and nothing is written.
+        var spare = new FakeSpare((theirs, other));
+        var (again, second, after) = RestoreWithSpare(fake, catalog, spare, known);
+        Assert.True(again.Success, again.Message);
+        Assert.Equal((SpareState.NotNeeded, 0), (second.State, spare.Opened));
+        Assert.Empty(after.NoOriginal);
+
+        // A theme over it, then this firmware's own original turns up: that one wins.
+        fake.Files["/system_ex/" + mine] = theme;
+        var (own, _, _) = RestoreWithSpare(fake, catalog, new FakeSpare((mine, stock)), known);
+        Assert.True(own.Success, own.Message);
+        Assert.Equal(stock, fake.Files["/system_ex/" + mine]);
+    }
+
+    [Fact]
+    public void Another_firmwares_background_of_another_size_is_not_taken()
+    {
+        byte[] stock = Zstd.Store(PlainDds(1)), theme = Zstd.Store(PlainDds(2)), unknown = PlainDds(4);
+        byte[] longer = [.. PlainDds(3), 0, 0];
+        var fake = DeviceWithLive(("/system_ex/" + PackedHub, theme));
+        foreach (byte[] candidate in new[] { longer, unknown })
+        {
+            var (result, found, _) = RestoreWithSpare(fake, TextureCatalog(PackedHub, stock), new FakeSpare((PlainHub, candidate)),
+                () => new Dictionary<string, (string, string)> { [Sha(longer)] = (PlainHub, "12.40") });
+            Assert.False(result.Success);
+            Assert.Equal(0, found.Found);
+            Assert.Equal(theme, fake.Files["/system_ex/" + PackedHub]);
+        }
+    }
+
+    private static Func<IReadOnlyDictionary<string, (string, string)>> Known(string path, byte[] file) =>
+        () => new Dictionary<string, (string, string)> { [Sha(file)] = (path, "12.40") };
+
+    [Theory]
+    [InlineData("DXT1", 400)]        // the same bytes in another format (Library_BG_blue_Low_Angle_001)
+    [InlineData("BC7_UNORM", 300)]   // with mipmaps this firmware's file does not have (bg_NPXS40053)
+    [InlineData("BC7_UNORM", 0)]     // the catalog does not say
+    public void The_catalog_decides_whether_another_firmwares_background_fits_not_the_theme(string format, long bytes)
+    {
+        byte[] stock = Zstd.Store(PlainDds(1)), theme = Zstd.Store(PlainDds(2)), other = PlainDds(3);
+        var fake = DeviceWithLive(("/system_ex/" + PackedHub, theme));
+
+        var (_, found, _) = RestoreWithSpare(fake, TextureCatalog(PackedHub, stock, format, bytes), new FakeSpare((PlainHub, other)), Known(PlainHub, other));
+
+        Assert.Equal(new[] { PackedHub }, found.NotFound);
+        Assert.Equal(theme, fake.Files["/system_ex/" + PackedHub]);
+    }
+
+    [Fact]
+    public void A_smaller_theme_does_not_keep_the_right_background_out()
+    {
+        byte[] stock = Zstd.Store(PlainDds(1)), theme = Zstd.Store(PlainDds(2, width: 1920)[..300]), other = PlainDds(3);
+        var fake = DeviceWithLive(("/system_ex/" + PackedHub, theme));
+
+        var (result, _, _) = RestoreWithSpare(fake, TextureCatalog(PackedHub, stock), new FakeSpare((PlainHub, other)), Known(PlainHub, other));
+
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(Zstd.Store(other), fake.Files["/system_ex/" + PackedHub]);
+    }
+
+    [Fact]
+    public void A_background_of_another_firmware_is_not_put_over_a_firmware_no_catalog_knows()
+    {
+        byte[] stock = Zstd.Store(PlainDds(1)), theme = Zstd.Store(PlainDds(2)), other = PlainDds(3), next = Zstd.Store(PlainDds(5));
+        var fake = DeviceWithLive(("/system_ex/" + PackedHub, theme));
+        RestoreWithSpare(fake, TextureCatalog(PackedHub, stock), new FakeSpare((PlainHub, other)), Known(PlainHub, other));
+
+        fake.Files["/system_ex/" + PackedHub] = next;   // a system update wrote its own file
+        RestoreWithSpare(fake, StockCatalog.Empty, new FakeSpare());
+
+        Assert.Equal(next, fake.Files["/system_ex/" + PackedHub]);
+    }
+
+    [Fact]
+    public void A_damaged_copy_of_another_firmwares_background_is_not_written_but_fetched_again()
+    {
+        byte[] stock = Zstd.Store(PlainDds(1)), theme = Zstd.Store(PlainDds(2)), other = PlainDds(3);
+        var fake = DeviceWithLive(("/system_ex/" + PackedHub, theme));
+        StockCatalog catalog = TextureCatalog(PackedHub, stock);
+        RestoreWithSpare(fake, catalog, new FakeSpare((PlainHub, other)), Known(PlainHub, other));
+        string kept = fake.Files.Keys.Single(k => k.EndsWith(".p5stock", StringComparison.Ordinal));
+        fake.Files[kept][200] ^= 1;
+        fake.Files["/system_ex/" + PackedHub] = theme;
+
+        var (_, _, applier) = RestoreWithSpare(fake, catalog, new FakeSpare());
+        Assert.Equal(theme, fake.Files["/system_ex/" + PackedHub]);
+        Assert.Equal(new[] { PackedHub }, applier.NoOriginal);
+
+        RestoreWithSpare(fake, catalog, new FakeSpare((PlainHub, other)), Known(PlainHub, other));
+        Assert.Equal(Zstd.Store(other), fake.Files["/system_ex/" + PackedHub]);
+    }
+
+    [Fact]
+    public void Files_found_nowhere_are_told_also_when_others_came_back()
+    {
+        const string Second = "vsh_asset/bgm_home.at9";
+        byte[] stock = Live("stock"), music = Encoding.UTF8.GetBytes("music");
+        var fake = DeviceWithLive((Dev1, Zst("theme")), ("/system_ex/" + Second, Encoding.UTF8.GetBytes("other tool's music")));
+        StockCatalog catalog = StockCatalog.Parse(
+            $$"""{"firmware":"13.00","assets":[{"path":"{{Path1}}","stock_bytes":{{stock.Length}},"stock_sha256":"{{Sha(stock)}}"},{"path":"{{Second}}","stock_bytes":{{music.Length}},"stock_sha256":"{{Sha(music)}}"}]}""");
+
+        var (result, found, applier) = RestoreWithSpare(fake, catalog, new FakeSpare((Path1, stock)));
+
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(stock, fake.Files[Dev1]);
+        Assert.Equal(new[] { Second }, found.NotFound);
+        Assert.Equal(new[] { Second }, applier.NoOriginal);
+        Assert.Contains("no original found", result.Message);
+    }
+
+    [Fact]
+    public void Without_backups_a_read_that_fails_does_not_claim_there_are_no_originals()
+    {
+        byte[] stock = Live("stock");
+        var fake = DeviceWithLive((Dev1, Zst("theme")));
+
+        var (result, _, _) = RestoreWithSpare(fake, CatalogWithSize(Path1, stock), new FakeSpare((Path1, stock)) { Failing = Path1 });
+
+        Assert.False(result.Success);
+        Assert.Contains("connection lost", result.Message);
+        Assert.DoesNotContain("no originals either", result.Message);
+    }
+
+    [Fact]
+    public void The_bundled_catalogs_say_which_backgrounds_survive_the_step_to_13()
+    {
+        string folder = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "catalog");
+        StockCatalog thirteen = StockCatalog.Parse(File.ReadAllText(Path.Combine(folder, "13.00.json")));
+        byte[] Dds(int bytes, int dxgi)
+        {
+            byte[] dds = new byte[bytes];
+            PlainDds(0)[..148].CopyTo(dds, 0);
+            BitConverter.GetBytes(dxgi).CopyTo(dds, 128);
+            return dds;
+        }
+
+        Assert.True(thirteen.FitsTexture(PackedHub, Dds(8294548, 98)));
+        Assert.True(thirteen.FitsTexture("vsh_asset/bg_NPXS40037.dds.zst", Dds(8294548, 98)));
+        Assert.False(thirteen.FitsTexture(PackedHub, Dds(8294548, 71)));
+        Assert.False(thirteen.FitsTexture("vsh_asset/bg_NPXS40053.dds.zst", Dds(11060772, 98)));
+        Assert.False(thirteen.FitsTexture("vsh_asset/bg_image_load_error.dds.zst", Dds(8294548, 99)));
+    }
+
+    [Fact]
+    public void The_bundled_catalogs_know_the_backgrounds_of_both_formats()
+    {
+        string folder = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "catalog");
+        var known = StockCatalog.Originals(Directory.GetFiles(folder, "*.json").Select(File.ReadAllText).ToList());
+
+        Assert.Contains(known.Values, v => v.Path == PlainHub);
+        Assert.Contains(known.Values, v => v.Path == PackedHub);
+        Assert.Contains(known.Values, v => v.Path == Rco);
+        Assert.DoesNotContain(known.Values, v => v.Path.EndsWith(".at9", StringComparison.Ordinal));
+    }
+
     // ---- backups that look like a theme's (no catalog) ------------------------
 
     private const string Rco = "vsh_asset/Sce.PlayStation.PUI_UI3.rco";
@@ -1624,7 +1985,7 @@ public class ThemeApplierTests
 
         Assert.Equal(StockLookTests.Container(["utility/iconid_extra"]), fake.Files[RcoDevice]);
         Assert.Equal(new[] { Rco }, applier.NoOriginal);
-        Assert.StartsWith("Icons and sounds stay as another tool’s theme left them. ", result.Message);
+        Assert.StartsWith("Icons and sounds stay as they are: no original found. ", result.Message);
         Assert.False(fake.Files.ContainsKey("/data/prospero-themes/backup/originals.txt")
             && Encoding.UTF8.GetString(fake.Files["/data/prospero-themes/backup/originals.txt"]).Contains(Sha(themed)));
     }
@@ -1659,7 +2020,7 @@ public class ThemeApplierTests
         Assert.Equal(Frame(1000, "live-a"), fake.Files["/system_ex/" + TileA]);
         Assert.Equal(new[] { TileA, TileB }, applier.NoOriginal.OrderBy(p => p, StringComparer.Ordinal));
         // Two tiles are one kind: the result names backgrounds once and no path.
-        Assert.StartsWith("Backgrounds stay as another tool’s theme left them. ", result.Message);
+        Assert.StartsWith("Backgrounds stay as they are: no original found. ", result.Message);
         Assert.DoesNotContain("bg_NPXS", result.Message);
     }
 

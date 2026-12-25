@@ -174,4 +174,13 @@ public class HelperPathsTests
         Assert.False(AvatarFolder("/system_data/priv/cache/profile"));
         Assert.False(AvatarFolder("/system_data/priv/cache/profile/0x1a2b3c4d/avatar64.dds"));
     }
+
+    [Theory]
+    [InlineData("/dev/ssd0.system_ex", "/dev/ssd0.system_ex_b")]
+    [InlineData("/dev/ssd0.system_ex_b", "/dev/ssd0.system_ex")]
+    [InlineData("/dev/ssd0.system", "")]
+    [InlineData("/dev/ssd0.system_ex_c", "")]
+    [InlineData("", "")]
+    public void The_spare_system_copy_is_the_one_that_is_not_in_use(string active, string spare) =>
+        Assert.Equal(spare, Encoding.ASCII.GetString(HelperPaths.SpareSystemDevice(Encoding.ASCII.GetBytes(active))));
 }

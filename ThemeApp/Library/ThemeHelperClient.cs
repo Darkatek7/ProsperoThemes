@@ -22,7 +22,12 @@ public static class ThemeHelperClient
     public const int Port = 9071;
     public const int LoaderPort = 9021;
     /// <summary>The build tag this app expects; ThemeHelper/Program.cs BuildTag.</summary>
-    public const int ExpectedTag = 11;
+    public const int ExpectedTag = 12;
+    /// <summary>
+    /// The oldest running helper the app still works with. v12 only added SPARE, so after an update the app goes on with a running
+    /// v11 and says that a restart is needed only when a restore wants the spare system copy (<see cref="SpareSystem"/>).
+    /// </summary>
+    public const int OldestTag = 11;
     /// <summary>The start of the problem <see cref="EnsureRunning"/> reports when another build of the helper holds the port.</summary>
     public const string DifferentHelperPrefix = "A different theme helper is already running";
     public const string ElfPath = DeviceThemeLibrary.AssetRoot + "/ThemeHelper.elf";
@@ -80,7 +85,8 @@ public static class ThemeHelperClient
     }
 
     private static string? CheckTag(string reply) =>
-        reply == $"OK PONG {Port} v{ExpectedTag}"
+        reply.StartsWith($"OK PONG {Port} v", StringComparison.Ordinal)
+        && int.TryParse(reply.AsSpan(reply.LastIndexOf('v') + 1), out int tag) && tag is >= OldestTag and <= ExpectedTag
             ? null
             : $"{DifferentHelperPrefix} ({reply}). Please restart the console.";
 
@@ -373,6 +379,11 @@ public static class ThemeHelperClient
     // The helper watches the restarted home screen for 30 seconds, and may then copy the icon container back.
     private const uint RestartTimeoutMicroseconds = 120_000_000;
 
+    /// <summary>The spare system copy's mount (SPARE MOUNT, helper v12): the helper answers "ERR unknown" when it is older.</summary>
+    public static string SpareMount() => Request("SPARE MOUNT", null, out _);
+
+    public static string SpareUnmount() => Request("SPARE UNMOUNT", null, out _);
+
     /// <summary>Sends one command (plus an optional body), reads the status line and, for READ, the data.</summary>
     private static string Request(string command, ReadOnlySpan<byte> body, out byte[]? readData)
     {
@@ -425,6 +436,44 @@ public static class ThemeHelperClient
         }
         return Encoding.ASCII.GetString(bytes.ToArray());
     }
+}
+
+/// <summary>
+/// The console's spare system copy through ThemeHelper, which mounts it read-only at <see cref="Folder"/> and serves its files
+/// like the app's own folder. The app itself may not see the mount in its sandbox, so every read goes through the helper.
+/// </summary>
+public sealed class SpareSystem : ISpareSystem
+{
+    /// <summary>ThemeHelper's SpareFolder.</summary>
+    public const string Folder = AppData.Root + "/spare";
+
+    private bool _open;
+
+    public SpareState Open(out string? problem)
+    {
+        problem = null;
+        _open = true;   // until the helper says otherwise: an answer that got lost may have been a yes
+        string reply = ThemeHelperClient.SpareMount();
+        if (reply == "SPARE rc=0") return SpareState.Read;
+        if (reply == "ERR unknown") { _open = false; return SpareState.RestartNeeded; }
+        problem = "it could not be opened (" + (reply.Length == 0 ? "no answer" : reply) + ")";
+        return SpareState.Unavailable;
+    }
+
+    public long Length(string logical) => ThemeHelperClient.Size(Path(logical));
+
+    public FileBytes Read(string logical) => ThemeHelperClient.ReadFile(Path(logical));
+
+    public void Close()
+    {
+        if (!_open) return;
+        _open = false;
+        try { ThemeHelperClient.SpareUnmount(); }
+        catch (Exception) { /* read-only, and the helper unmounts it before the next use */ }
+    }
+
+    // The copy has the layout of /system_ex, and every file a catalog lists is in its vsh_asset.
+    private static string Path(string logical) => Folder + "/" + logical;
 }
 
 /// <summary>

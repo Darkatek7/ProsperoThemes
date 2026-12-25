@@ -116,6 +116,8 @@ internal sealed class ThemeApp : ProsperoApp
     private List<AvatarEntry> _avatars = new();
     private int? _userId;
     private bool _avatarScanAfterWork;
+    // This version's message (AppSettings.News) is still to be shown.
+    private bool _tellNews;
     // The offer to restart the home screen is about a profile picture, not a theme's icons and sounds.
     private bool _avatarRestart;
     // The Avatars tab: the store's avatar list on screen, and the store ids this console liked (AvatarStore.LikesPath). Changed on
@@ -158,6 +160,9 @@ internal sealed class ThemeApp : ProsperoApp
         try { if (AppData.Files.Exists(AppSettings.Path)) json = AppData.Files.ReadAllText(AppSettings.Path); }
         catch { json = null; }
         _settings = AppSettings.Parse(json, NewDeviceId);
+        // The message of a new version: once, after the first scan (StartWork), and never on a first install.
+        _tellNews = _settings.ShowsNews(hadSettings: json is not null);
+        if (json is null) _settings = _settings with { NewsSeen = AppSettings.News };
         // A first start creates the device id; keep it so likes stay one per console.
         if (json is null || !json.Contains(_settings.DeviceId)) SaveSettings();
         _allAppsBackgrounds = _settings.AllAppsBackgrounds;
@@ -274,6 +279,13 @@ internal sealed class ThemeApp : ProsperoApp
                     {
                         _focusAfterScan = null;
                         SelectInLibrary(e => e.Manifest.Id == focus);
+                    }
+                    if (_tellNews && _browser.TellNews())
+                    {
+                        _tellNews = false;
+                        _settings = _settings with { NewsSeen = AppSettings.News };
+                        try { WriteSettings(); }
+                        catch { /* shown again on the next start */ }
                     }
                     if (update is not null && firmware is not null)
                     {
@@ -535,7 +547,7 @@ internal sealed class ThemeApp : ProsperoApp
     /// finds a kind the user was not told about shows the notice (<see cref="ShowNoOriginal"/>).
     /// </remarks>
     private void StartSystemWork(string busyText, Func<ThemeApplier, ApplyResult> work, ThemePart parts = ThemePart.All, string? source = null,
-        ThemePart? restored = null)
+        ThemePart? restored = null, Func<SpareResult?>? spare = null)
     {
         // Set on the worker, read by the frame thread once the result is posted.
         NoOriginalKind found = NoOriginalKind.None, known = _renderer.NoOriginalKinds;
@@ -549,7 +561,11 @@ internal sealed class ThemeApp : ProsperoApp
             ApplyResult result = work(applier);
             (found, known) = RecordNoOriginal(applier, result, restored);
             return result;
-        }, after: () => ShowNoOriginal(found, known));
+        }, after: () =>
+        {
+            if (restored is null) ShowNoOriginal(found, known);
+            else ShowRestoreNotice(spare?.Invoke(), found, known);
+        });
     }
 
     private static string NoOriginalPath => AppData.Root + "/" + RestoreLimits.FileName;
@@ -598,6 +614,21 @@ internal sealed class ThemeApp : ProsperoApp
         _settings = _settings with { NoOriginalTold = _settings.NoOriginalTold | found };
         try { WriteSettings(); }
         catch { /* told again on the next start's first such job */ }
+        _renderer.SetNotice(NoOriginalNotice.NoBackup, found);
+        _browser.TellNoOriginal();
+    }
+
+    /// <summary>
+    /// On the frame thread after Restore defaults: a notice each time files stayed without an original, saying why and what helps
+    /// (<see cref="RestoreLimits.AfterRestoreNotice"/>).
+    /// </summary>
+    private void ShowRestoreNotice(SpareResult? spare, NoOriginalKind left, NoOriginalKind known)
+    {
+        _renderer.NoOriginalKinds = known;
+        var (notice, kinds) = RestoreLimits.AfterRestoreNotice(spare?.State ?? SpareState.Unavailable,
+            spare is null ? NoOriginalKind.None : RestoreLimits.Of(spare.Missing), left);
+        if (kinds == NoOriginalKind.None) return;
+        _renderer.SetNotice(notice, kinds);
         _browser.TellNoOriginal();
     }
 
@@ -809,7 +840,13 @@ internal sealed class ThemeApp : ProsperoApp
             case ThemeAction.SaveLook when _look is { Count: > 1 } look: SaveLook(look); break;
             case ThemeAction.RestoreOriginals:
                 ThemePart restoreParts = _browser.RestoreParts;
-                StartSystemWork("Restoring defaults…", applier => applier.RestoreOriginals(restoreParts), restored: restoreParts);
+                StockCatalog restoreStock = _stock;
+                SpareResult? spare = null;   // set on the worker, read once the result is posted
+                StartSystemWork("Restoring defaults…", applier =>
+                {
+                    (ApplyResult result, spare) = SpareOriginals.Restore(applier, restoreStock, restoreParts, new SpareSystem(), DeviceThemeLibrary.BundledOriginals);
+                    return result;
+                }, restored: restoreParts, spare: () => spare);
                 break;
             case ThemeAction.RemoveTheme when _browser.Selected >= 0 && !_entries[_browser.Selected].Bundled:
                 ThemeLibraryEntry removed = _entries[_browser.Selected];

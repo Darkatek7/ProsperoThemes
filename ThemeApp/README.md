@@ -81,7 +81,7 @@ launch evidence are recorded separately below.
   defaults never writes an old firmware's file back.
   A file whose backup is gone (deleted from `/data`) is never taken for an original when it is a theme's:
   `backup/originals.txt` keeps the hash of every original the app saved or put back, and the bundled
-  `catalog/<firmware>.json` (StockCatalog: 9.60, 10.00, 10.01, 10.20, 10.40, 10.60, 11.00, 11.20, 11.40, 11.60, 12.00, 12.02, 12.20, 12.40, 12.60, 12.70, 13.00, 13.20, 13.40, 13.42, 13.60) has the stock hash of each asset
+  `catalog/<firmware>.json` (StockCatalog: 9.60, 10.00, 10.01, 10.20, 10.40, 10.60, 11.00, 11.20, 11.40, 11.60, 12.00, 12.02, 12.20, 12.40, 12.60, 12.70, 13.00, 13.20, 13.40, 13.42, 13.60, 14.10) has the stock hash of each asset
   and of the icon container. A tile icon then comes back from the firmware's own copy in
   `/system_ex/rnps/apps` (on 13.00, 8 of the 9 icons are identical to it; Sony's servers updated NPXS40305).
   Any other such file has no original left on the console: Restore defaults leaves it and says so by kind (see "Files
@@ -100,27 +100,36 @@ launch evidence are recorded separately below.
   back nor recorded as an original, and a first apply keeps no backup of such a live file (`ThemeApplier.NoOriginal` lists
   both). The System tab shows the firmware
   (`SystemInfo.SystemSoftwareVersion`, "13.000.040" on the test console); `state.json` records it.
-- **Files without an original** (`Library/RestoreLimits.cs`; issue #12): about a third of the firmware reports come from consoles
-  another tool had themed before this app ran, with no backup of the originals. The app tells these users what Restore defaults
-  can and cannot do there, by kind and never by path (13 tile backgrounds are "backgrounds"), without changing what the applier
-  writes. What comes back without a backup: tile icons (the firmware's copy in `/system_ex/rnps/apps`, by Restore defaults
-  itself) and the icon container's system icons and UI sounds (only by applying a theme with the original icons and sounds, a
-  `stock` target; Restore defaults leaves the container). What does not: the home and system tile backgrounds, a title's
-  own background, the home music (`.at9`) and any other file, unless a pack brings the firmware's own bytes.
-  - **Once, on the first job that meets them:** after an apply or a restore whose `NoOriginal` has a kind the user was not told
-    about yet (`RestoreLimits.ShouldTell`, kept as `no_original_told` in settings.json), the dialog "This console had another
-    theme" says it ("…Restore defaults can't bring back the old backgrounds and home music: they stay as that theme left them."),
-    OK only. The texts count icons and sounds among what stays: a pack with the firmware's own bytes could bring them back,
-    but none is published and the store refuses one, so they point users at nothing they cannot get. A home screen restart question
-    from the same job opens after it. A kind met later for the first time tells once more; nothing else repeats it.
-  - **Every restore:** the result leads with what stayed ("Backgrounds and home music stay as another tool's theme left
-    them."). An apply's result no longer names such files.
+- **Files without an original** (`Library/RestoreLimits.cs`, `Library/OriginalsImport.cs`; issues #12, #17, #19): about a third of the
+  firmware reports come from consoles another tool had themed before this app ran, with no backup of the originals. Restore
+  defaults (`SpareOriginals.Restore`) therefore first lists the catalog's files of the chosen parts that are neither original nor
+  have an original as a backup (`ThemeApplier.MissingOriginals`), and looks for them in the console's spare system copy.
+  - **The spare system copy** (helper v12, `SPARE MOUNT`): a console has `/system_ex` twice (`/dev/ssd0.system_ex` and
+    `/dev/ssd0.system_ex_b`) and uses one. The helper mounts the other read-only at `/data/prospero-themes/spare` while the app reads,
+    always through the helper, and the app unmounts it afterwards, also after an error. If the app is killed meanwhile, the read-only
+    mount stays until the helper starts again or mounts it the next time. Measured on 13.00 (2026-12-25): the spare copy held 13.20, and
+    all 46 files the catalogs know were originals.
+  - **What is taken** (`OriginalsImport`, the same code as the USB import): this firmware's file by size and SHA-256 becomes the
+    backup. Another firmware's known original does for the icon container (put back by name) and for the backgrounds
+    (`ImportOtherTexture`): those are `.dds` before 13.00 and `.dds.zst` since, and the 12.40 and 13.00 files are not the same bytes, so
+    they are converted (unpacked, or stored as an uncompressed Zstandard frame). The picture has to have the size, format and byte
+    count this firmware's catalog says (`StockCatalog.FitsTexture`); from 12.x to 13.x that leaves out `Library_BG_blue_Low_Angle_001`,
+    `bg_NPXS40053` and `bg_image_load_error`. It never counts as this firmware's original, is kept with its SHA-256 and written only
+    when that still matches, and never on a firmware without a catalog.
+  - **An older helper** (v11, still running after an app update) answers `ERR unknown`: the app goes on with it for everything else and
+    asks for a restart of the console only when files are missing.
+  - **Not covered:** a title's own background (`pic0.dds`, not a system file) and firmware without a catalog.
+  - **What the app says**, by kind and never by path (13 tile backgrounds are "backgrounds"): once after an apply that meets a new
+    kind (`RestoreLimits.ShouldTell`, `no_original_told` in settings.json), that there is no backup and Restore defaults can look; after
+    each restore that left something, that it was not found and that Sony's files can't be included for copyright reasons, or that a
+    restart is needed. A home screen restart question from the same job opens after the notice.
   - **Findable again:** the app keeps the files in `/data/prospero-themes/no-original.txt` (logical paths; an apply drops the
     files it wrote with an original and adds what it found, a full restore replaces the list, a restore of some parts replaces
-    those parts). While it lists any, the System tab's Restore defaults row says "On this console, the old backgrounds
-    can't come back" and both Restore questions say what stays. Not updated by the home screen restart's own restore nor by
-    "apply your look again" after a system update; the next apply or restore of the file brings it up to date. Preview:
-    `dialog-no-original*.png`, `system-restore-no-original*.png`, `dialog-restore*-no-original.png`, `toast-restore-no-original.png`.
+    those parts). While it lists any, the System tab's Restore defaults row and both questions say so. Preview:
+    `dialog-no-original*.png`, `dialog-restore-not-found.png`, `dialog-restore-restart.png`, `system-restore-no-original*.png`,
+    `dialog-restore*-no-original.png`, `toast-restore-no-original.png`.
+- **The message of a new version** (`AppSettings.News`): shown once after the first scan to someone who used an earlier version
+  (`news_seen` in settings.json), never on a first install, and before the question after a system update. Preview: `dialog-news.png`.
 - **Room before each write** (issue #13, helper v10): every console file is written as `<file>.tmp` and renamed over the
   old one, so its filesystem needs room for the whole new file first. A 12.40 console with a full `/system_ex` was left
   with half an icon container (`Sce.PlayStation.PUI_UI3.rco.tmp`, 52 MB of 106 MB) that the next boot kept. Now the app

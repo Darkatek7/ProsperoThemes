@@ -114,6 +114,17 @@ public static class HelperPaths
         return end == p.Length || p[end] == (byte)'/' ? end : -1;
     }
 
+    // ---- the spare system copy (v12) ----------------------------------------------------------------------------------
+
+    /// <summary>
+    /// The console keeps two copies of <c>/system_ex</c> and uses one; the other holds the firmware before the last update, or
+    /// one that was prepared. This is the device of the one that is not in use, from the device <c>/system_ex</c> is mounted
+    /// from (<paramref name="active"/>). Empty for any other name: then nothing is mounted.
+    /// </summary>
+    public static ReadOnlySpan<byte> SpareSystemDevice(ReadOnlySpan<byte> active) =>
+        active.SequenceEqual("/dev/ssd0.system_ex"u8) ? "/dev/ssd0.system_ex_b"u8
+            : active.SequenceEqual("/dev/ssd0.system_ex_b"u8) ? "/dev/ssd0.system_ex"u8 : default;
+
     // ---- avatar pictures --------------------------------------------------------------------------------------------
 
     private static ReadOnlySpan<byte> ProfileRoot => "/system_data/priv/cache/profile"u8;

@@ -90,4 +90,22 @@ public class ZstdTests
         Assert.Equal(0xEF46DB3751D8E999UL, Zstd.XxHash64(ReadOnlySpan<byte>.Empty));
         Assert.Equal(0x44BC2CF5AD770999UL, Zstd.XxHash64("abc"u8));
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(131072)]
+    [InlineData(131073)]
+    [InlineData(500000)]
+    public void A_stored_frame_reads_back_and_says_its_size(int length)
+    {
+        var data = new byte[length];
+        new Random(7).NextBytes(data);
+
+        byte[] frame = Zstd.Store(data);
+
+        Assert.Equal(data, Zstd.Decompress(frame));
+        Assert.Equal(length, PayloadCompat.Read(frame).ContentSize);
+        Assert.Equal(new byte[] { 0x28, 0xB5, 0x2F, 0xFD, 0x80, 0x60 }, frame[..6]);   // as the console's own backgrounds
+    }
 }

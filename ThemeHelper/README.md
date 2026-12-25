@@ -71,6 +71,13 @@ research payload (not part of the public repository), with the same low-level id
     `OK HEN none`. OnionHEN creates that folder (and `/system_tmp` is cleared at boot), so it means OnionHEN runs now.
     Read-only, one fixed `stat` with the calls the helper already imports. The app cannot see `/system_tmp`, so it asks
     here; it does not restart the home screen under OnionHEN. etaHEN is not reported.
+  - `SPARE MOUNT` (v12) mounts the copy of `/system_ex` the console does not use (it keeps two and switches at a system
+    update) **read-only** at `/data/prospero-themes/spare`, and `SPARE UNMOUNT` takes it away. Both reply `SPARE rc=<n>`. The device
+    is never an argument: it is the other one of `/dev/ssd0.system_ex` and `/dev/ssd0.system_ex_b`, seen from what
+    `/system_ex` is mounted from. After the mount the helper checks device, folder and the read-only flag, and undoes it when
+    one is wrong. `STAT` and `READ` then work on its files like on any file in the app's folder. Used by Restore defaults for
+    originals without a backup; a mount left over is removed when the helper starts and before the next mount. Measured on
+    13.00 (2026-12-25): the spare copy held 13.20 and all 46 files the catalogs know were originals.
   - `QUIT` closes the connection.
 - **Not included:** `RMDIR`, `SOTEST`, a general `KILL` and the remaining DevProbe diagnostics.
 
