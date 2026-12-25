@@ -101,6 +101,9 @@ grep -q 'JumpIfAtOrAbove("after")' "$sdk/tools/SharpProspero.Link/CompatEmitter.
 # With an 8 KiB directory read, kstuff and Relapse refuse every listing of /data, and the library looks empty (#18, #20).
 grep -q 'ReadBufferSize = 65536' "$sdk/src/SharpProspero/Storage/FileSystem.cs" \
     || die "the SDK at $sdk reads directories with a small buffer; the library would look empty under kstuff. Update branch $SDK_BRANCH of $SDK_REPO."
+# Without a 14.x case in the payload start code the theme helper exits before it runs on firmware 14.00 and later.
+grep -q 'EmitFwCase(0x14' "$sdk/tools/SharpProspero.Link/PayloadCrtEmitter.cs" \
+    || die "the SDK at $sdk does not know firmware 14.x; the theme helper would not start there. Update branch $SDK_BRANCH of $SDK_REPO."
 
 # --- libc.prx -------------------------------------------------------------------------------------
 libc="$repo/third_party/modules/libc.prx"
