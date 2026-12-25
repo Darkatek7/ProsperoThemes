@@ -572,6 +572,8 @@ public sealed class ThemeApplier
             if (plans.Count == 0 && orphans.Count == 0)
             {
                 NothingBackedUp = true;
+                NoOriginal.Clear();
+                NoOriginal.AddRange(notFound ?? []);
                 return Fail(all ? "there are no on-console backups, so nothing was written."
                     : "nothing of the chosen parts has a backup, so nothing was written.");
             }

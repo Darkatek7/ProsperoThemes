@@ -1687,9 +1687,13 @@ public class ThemeApplierTests
         byte[] stock = Live("stock");
         var fake = DeviceWithLive((Dev1, Zst("theme")));
 
-        var (result, found, _) = RestoreWithSpare(fake, CatalogWithSize(Path1, stock), new FakeSpare((Path1, Zst("other"))));
+        var (result, found, applier) = RestoreWithSpare(fake, CatalogWithSize(Path1, stock), new FakeSpare((Path1, Zst("other"))));
 
         Assert.False(result.Success);
+        // The notice (copyright, own backup from USB, guide) names it.
+        Assert.Equal(new[] { Path1 }, applier.NoOriginal);
+        Assert.Equal((NoOriginalNotice.NotFound, RestoreLimits.Of(Path1)),
+            RestoreLimits.AfterRestoreNotice(found.State, RestoreLimits.Of(found.Missing), RestoreLimits.Of(applier.NoOriginal)));
         Assert.Contains("has no originals either", result.Message);
         Assert.Equal(new[] { Path1 }, found.Missing);
         Assert.Equal(Zst("theme"), fake.Files[Dev1]);

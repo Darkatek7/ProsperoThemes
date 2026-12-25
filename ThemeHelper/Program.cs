@@ -787,17 +787,22 @@ internal static unsafe class Program
     /// </summary>
     private static int RemountSystemEx()
     {
+        // The device it is mounted from: the console has two copies and may be using the other one. When that is refused, the
+        // fixed name every version before v12 passed.
+        FreeBsdStatfs now = default;
+        fixed (byte* system = "/system_ex\0"u8)
+            if (PayloadMount.statfs(system, &now) == 0 && !HelperPaths.SpareSystemDevice(Span(now.f_mntfromname)).IsEmpty
+                && RemountSystemEx(Span(now.f_mntfromname)) == 0) return 0;
+        return RemountSystemEx("/dev/ssd0.system_ex"u8);
+    }
+
+    private static int RemountSystemEx(ReadOnlySpan<byte> active)
+    {
         FreeBsdIovec* iov = stackalloc FreeBsdIovec[14];
 
         byte* kFstype = stackalloc byte[] { (byte)'f', (byte)'s', (byte)'t', (byte)'y', (byte)'p', (byte)'e', 0 };
         byte* vExfatfs = stackalloc byte[] { (byte)'e', (byte)'x', (byte)'f', (byte)'a', (byte)'t', (byte)'f', (byte)'s', 0 };
         byte* kFrom = stackalloc byte[] { (byte)'f', (byte)'r', (byte)'o', (byte)'m', 0 };
-        // The device it is mounted from: the console has two copies and may be using the other one.
-        FreeBsdStatfs now = default;
-        ReadOnlySpan<byte> active = "/dev/ssd0.system_ex"u8;
-        fixed (byte* system = "/system_ex\0"u8)
-            if (PayloadMount.statfs(system, &now) == 0 && !HelperPaths.SpareSystemDevice(Span(now.f_mntfromname)).IsEmpty)
-                active = Span(now.f_mntfromname);
         byte* vDevice = stackalloc byte[32];
         for (int i = 0; i < active.Length; i++) vDevice[i] = active[i];
         vDevice[active.Length] = 0;
