@@ -29,7 +29,11 @@
 //   - IN PLACE (v11). PATCH <path> <offset> <len> overwrites a range of an EXISTING file of a theme root (not the app's folder,
 //     not a ".tmp") with the <len> raw bytes that follow, for a restore on a filesystem with no room for the ".tmp" (issue #13).
 //     The file is opened without O_CREAT and O_TRUNC and is never made longer: a range past its end is refused.
-//   - NARROW COMMAND SET. PING, REMOUNT, STAT, FREE, READ, WRITE, PATCH, RENAME, LIST, MKDIR, UNLINK, DELETE, RESTARTSHELL, HEN, QUIT.
+//   - SPARE SYSTEM COPY (v12). SPARE MOUNT mounts the copy of /system_ex the console does not use, READ-ONLY, at the fixed
+//     folder /data/prospero-themes/spare, so the app can find originals there; SPARE UNMOUNT takes it away again. The device
+//     is the other one of the two /system_ex names (HelperPaths.SpareSystemDevice), never an argument. A mount that is not
+//     that device or not read-only is undone at once.
+//   - NARROW COMMAND SET. PING, REMOUNT, STAT, FREE, READ, WRITE, PATCH, RENAME, LIST, MKDIR, UNLINK, DELETE, RESTARTSHELL, HEN, SPARE, QUIT.
 //     There is no RMDIR, SOTEST, KILL or any other diagnostic command. HEN (v9) only says which HEN runs (one fixed stat).
 //   - ONE PROCESS. RESTARTSHELL ends SceShellUI (the home screen) and nothing else, so it reloads the system
 //     icons, tile icons and sounds a theme wrote; the system starts it again within about a second. It
@@ -95,7 +99,7 @@ internal static unsafe class Program
     private const int SysNmount = 378;
 
     // Build tag announced on PING, so a client can tell which helper revision it is talking to.
-    private const int BuildTag = 11;
+    private const int BuildTag = 12;
 
     // /system_ex is remounted once per boot. A second MNT_UPDATE on the already writable mount was the
     // last thing before a console hang (2026-10-13), so it is not repeated: not within this helper's
@@ -110,6 +114,7 @@ internal static unsafe class Program
         int listener = ListenLoopback(Port, Backlog);
         if (listener < 0)
             return -1;
+        UnmountSpare();   // left over when an earlier helper ended while it was mounted
 
         // Allocated once: stackalloc inside a loop is not released until the method returns.
         byte* line = stackalloc byte[MaxLine + 1];
@@ -368,6 +373,10 @@ internal static unsafe class Program
                 Send(client, PathExists("/system_tmp/onionhen/ready"u8, scratch) ? "OK HEN onionhen\n"u8 : "OK HEN none\n"u8);
                 continue;
             }
+
+            // SPARE: the /system_ex copy the console does not use, read-only at SpareFolder. No other argument.
+            if (Equals(line, "SPARE MOUNT")) { SendResult(client, "SPARE", "rc="u8, MountSpare()); continue; }
+            if (Equals(line, "SPARE UNMOUNT")) { SendResult(client, "SPARE", "rc="u8, UnmountSpare()); continue; }
 
             if (StartsWith(line, "QUIT"))
                 return;
@@ -811,6 +820,63 @@ internal static unsafe class Program
         // EBUSY means the mount already carries exactly these parameters, which is the desired state.
         if (rc == -16) rc = 0;
         return rc;
+    }
+
+    // ---- the spare system copy (v12) ----
+
+    private static ReadOnlySpan<byte> SpareFolder => "/data/prospero-themes/spare\0"u8;
+    private const int NoSuchDevice = -19, IoError = -5;
+
+    /// <summary>
+    /// Mounts the unused copy of /system_ex read-only at <see cref="SpareFolder"/>. 0 when it is there and checked: from the
+    /// device meant, at that folder, read-only.
+    /// </summary>
+    private static int MountSpare()
+    {
+        int rc = UnmountSpare();
+        if (rc != 0) return rc;
+        FreeBsdStatfs info = default;
+        fixed (byte* system = "/system_ex\0"u8)
+            if (PayloadMount.statfs(system, &info) != 0 || !Equals(info.f_mntonname, "/system_ex")) return NoSuchDevice;
+        ReadOnlySpan<byte> spare = HelperPaths.SpareSystemDevice(Span(info.f_mntfromname));
+        if (spare.IsEmpty) return NoSuchDevice;
+        byte* device = stackalloc byte[64];
+        for (int i = 0; i < spare.Length; i++) device[i] = spare[i];
+        device[spare.Length] = 0;
+
+        fixed (byte* at = SpareFolder)
+        {
+            KernelFile.sceKernelMkdir(at, 0x1FF);
+            rc = PayloadMount.NmountExfat(device, at);
+            if (rc != 0) { PayloadCrt.Syscall(PayloadCrt.SYS_rmdir, (long)(nint)at); return rc; }
+            if (SpareIsMounted(&info) && (info.f_flags & MntReadOnly) != 0 && Span(info.f_mntfromname).SequenceEqual(spare)) return 0;
+        }
+        UnmountSpare();
+        return IoError;
+    }
+
+    /// <summary>Takes the spare copy away and removes its (then empty) folder. 0 also when it was not mounted.</summary>
+    private static int UnmountSpare()
+    {
+        FreeBsdStatfs info = default;
+        fixed (byte* at = SpareFolder)
+        {
+            if (SpareIsMounted(&info))
+            {
+                int rc = PayloadMount.unmount(at, 0);
+                if (rc != 0) rc = PayloadMount.unmount(at, PayloadMount.MntForce);
+                if (rc != 0) return rc;
+            }
+            PayloadCrt.Syscall(PayloadCrt.SYS_rmdir, (long)(nint)at);
+        }
+        return 0;
+    }
+
+    /// <summary>Whether something is mounted exactly at <see cref="SpareFolder"/>; <paramref name="info"/> then says what.</summary>
+    private static bool SpareIsMounted(FreeBsdStatfs* info)
+    {
+        fixed (byte* at = SpareFolder)
+            return PayloadMount.statfs(at, info) == 0 && Equals(info->f_mntonname, "/data/prospero-themes/spare");
     }
 
     /// <summary>Writes "prefix + line" to the kernel log, so a hang shows which request was in flight.</summary>

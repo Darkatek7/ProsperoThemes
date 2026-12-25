@@ -29,6 +29,32 @@ public enum NoOriginalKind
     Other = 32,
 }
 
+/// <summary>How looking into the console's spare system copy went.</summary>
+public enum SpareState
+{
+    /// <summary>Nothing to look for: every file the catalog lists is original or has its original as a backup.</summary>
+    NotNeeded,
+    /// <summary>No catalog of this firmware, so no file could be told from a theme's.</summary>
+    NoCatalog,
+    /// <summary>The theme helper of an earlier version still runs; a restart of the console brings the one that can look.</summary>
+    RestartNeeded,
+    /// <summary>The copy could not be opened.</summary>
+    Unavailable,
+    /// <summary>The copy was read.</summary>
+    Read,
+}
+
+/// <summary>Which notice about files without an original shows (<see cref="RestoreLimits.NoticeText"/>).</summary>
+public enum NoOriginalNotice
+{
+    /// <summary>An apply met files another tool had themed: there is no backup, and Restore defaults can look for them.</summary>
+    NoBackup,
+    /// <summary>Restore defaults looked everywhere and found none.</summary>
+    NotFound,
+    /// <summary>Restore defaults could not look in the spare system copy until the console restarts.</summary>
+    RestartNeeded,
+}
+
 /// <summary>
 /// What Restore defaults can and cannot do on this console, from the files without an original: which kinds they are,
 /// which of them still come back without a backup, the texts the app shows, and when it shows its one-time notice.
@@ -42,8 +68,8 @@ public static class RestoreLimits
 
     /// <summary>
     /// The kinds that stay as they are after Restore defaults: all of them. A tile icon comes back from the firmware's copy in
-    /// <c>/system_ex/rnps/apps</c>, so it is only here when even that is gone. The icon container's icons and sounds could
-    /// come back from a pack with the firmware's own bytes (<see cref="ThemePack.StockLayer"/>), but no such pack is
+    /// <c>/system_ex/rnps/apps</c>, and what a catalog lists from the spare system copy (<see cref="SpareOriginals"/>), so a file is
+    /// only here when even those are gone. No pack with the firmware's own bytes (<see cref="ThemePack.StockLayer"/>) is
     /// published (the store refuses them), so the texts do not point users at one.
     /// </summary>
     public static NoOriginalKind Lost(NoOriginalKind kinds) => kinds;
@@ -136,19 +162,48 @@ public static class RestoreLimits
 
     // ---- texts ----------------------------------------------------------------------------------------------------------
 
-    /// <summary>The title of the one-time notice.</summary>
-    public const string NoticeTitle = "This console had another theme";
+    /// <summary>The title of a notice.</summary>
+    public static string NoticeTitle(NoOriginalNotice notice) => notice switch
+    {
+        NoOriginalNotice.NotFound => "Some originals were not found",
+        NoOriginalNotice.RestartNeeded => "Restart the console once",
+        _ => "This console had another theme",
+    };
 
     /// <summary>
-    /// The one-time notice: what happened, what Restore defaults cannot bring back (by kind) and what still comes back.
-    /// Empty for no kinds.
+    /// The notice's text, by kind and never by path; empty for no kinds. The app has none of Sony's files to put back: they are
+    /// copyrighted, so <see cref="NoOriginalNotice.NotFound"/> says why, and that an own copy can be imported.
     /// </summary>
-    public static string NoticeText(NoOriginalKind kinds)
+    public static string NoticeText(NoOriginalKind kinds, NoOriginalNotice notice = NoOriginalNotice.NoBackup)
     {
         if (kinds == NoOriginalKind.None) return "";
-        return "Another tool changed this console before Prospero Themes, so some originals are gone. Restore defaults can’t bring back the old "
-            + Names(kinds) + ": " + (kinds == NoOriginalKind.Music ? "it stays" : "they stay") + " as that theme left them.";
+        return notice switch
+        {
+            NoOriginalNotice.NotFound => "No original " + Names(kinds) + " found on this console. They are Sony’s, so for copyright reasons the app "
+                + "can’t include them. You can import your own backup from a USB drive: see the guide on GitHub.",
+            NoOriginalNotice.RestartNeeded => "The theme helper from before the update is still running. After a restart, use Restore defaults "
+                + "again: the app then looks for the original " + Names(kinds) + " in the console’s own spare system copy.",
+            _ => "Another tool changed this console before Prospero Themes, so there is no backup of the original " + Names(kinds)
+                + ". Restore defaults can look for them in the console’s own spare system copy.",
+        };
     }
+
+    /// <summary>
+    /// The notice after Restore defaults and the kinds it names, or none: files the restore <paramref name="left"/> without an
+    /// original, or, when the old helper could not look, everything that was <paramref name="missing"/>.
+    /// </summary>
+    public static (NoOriginalNotice Notice, NoOriginalKind Kinds) AfterRestoreNotice(SpareState spare, NoOriginalKind missing, NoOriginalKind left) =>
+        spare == SpareState.RestartNeeded && (missing | left) != NoOriginalKind.None ? (NoOriginalNotice.RestartNeeded, missing | left)
+            : (NoOriginalNotice.NotFound, left);
+
+    /// <summary>The result of Restore defaults on a console without any backup when none was found either.</summary>
+    public static string NothingFound(SpareState spare) => spare switch
+    {
+        SpareState.RestartNeeded => "There are no backups yet. Restart the console once and try again: the app then looks in the console’s spare system copy.",
+        SpareState.NoCatalog => "There are no backups, and this app doesn’t know the originals of your firmware yet. Please send a firmware report.",
+        SpareState.Unavailable => "There are no backups, and the console’s spare system copy could not be read. Nothing was changed.",
+        _ => "There are no backups, and the console’s spare system copy has no originals either. Nothing was changed.",
+    };
 
     /// <summary>
     /// The sentence that leads the result of Restore defaults when files stayed as they are: by kind, never by path. Empty
@@ -157,14 +212,13 @@ public static class RestoreLimits
     public static string ResultLine(NoOriginalKind kinds)
     {
         if (kinds == NoOriginalKind.None) return "";
-        return Capitalized(ShortNames(kinds)) + (kinds == NoOriginalKind.Music ? " stays" : " stay")
-            + " as another tool’s theme left " + (kinds == NoOriginalKind.Music ? "it" : "them") + ". ";
+        return Capitalized(ShortNames(kinds)) + (kinds == NoOriginalKind.Music ? " stays as it is" : " stay as they are") + ": no original found. ";
     }
 
     /// <summary>The description of the System tab's Restore defaults row on this console (the default one without kinds).</summary>
     public static string RowText(NoOriginalKind kinds) =>
         kinds == NoOriginalKind.None ? "Put every background, icon and sound back to the original"
-            : "On this console, the old " + ShortNames(kinds) + " can’t come back";
+            : "No backup of the " + ShortNames(kinds) + ": looks in the spare system copy";
 
     /// <summary>The text of the Restore defaults question (without parts) on this console.</summary>
     public static string DialogText(NoOriginalKind kinds)
@@ -180,9 +234,9 @@ public static class RestoreLimits
         return kinds == NoOriginalKind.None ? plain : "Tick the parts to put back. System icons and sounds go back together. " + Limit(kinds);
     }
 
-    // What Restore defaults cannot do on this console, in one short sentence (the questions show five lines at most).
+    // What is special on this console, in one short sentence (the questions show five lines at most).
     private static string Limit(NoOriginalKind kinds) =>
-        "The old " + ShortNames(kinds) + " can’t come back: another tool’s theme left " + (kinds == NoOriginalKind.Music ? "it." : "them.");
+        "There is no backup of the original " + ShortNames(kinds) + ", so the app looks in the console’s spare system copy.";
 
     /// <summary>The kinds in words, in a fixed order ("backgrounds, tile icons and home music").</summary>
     public static string Names(NoOriginalKind kinds)

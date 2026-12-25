@@ -132,6 +132,33 @@ public sealed class StockCatalog
         return found;
     }
 
+    /// <summary>A background, plain or compressed.</summary>
+    public static bool IsTexture(string logical) =>
+        logical.StartsWith("vsh_asset/", StringComparison.Ordinal)
+        && (logical.EndsWith(".dds", StringComparison.Ordinal) || logical.EndsWith(".dds.zst", StringComparison.Ordinal));
+
+    /// <summary>
+    /// The files Restore defaults may take from another firmware, by SHA-256: every icon container (<see cref="Containers"/>)
+    /// and every background of <paramref name="catalogs"/>. Backgrounds are plain <c>.dds</c> before 13.00 and
+    /// <c>.dds.zst</c> since, so a console that crossed it has the other kind in its spare system copy.
+    /// </summary>
+    public static Dictionary<string, (string Path, string Firmware)> Originals(IReadOnlyCollection<string> catalogs)
+    {
+        Dictionary<string, (string Path, string Firmware)> found = Containers(catalogs);
+        foreach (string json in catalogs)
+        {
+            if (string.IsNullOrWhiteSpace(json) || !JsonValue.TryParse(json, out JsonValue root) || root.Type != JsonType.Object
+                || root["assets"] is not { Type: JsonType.Array } assets)
+                continue;
+            string firmware = root.GetString("firmware") is { Length: > 0 } name ? name : "another firmware";
+            for (int i = 0; i < assets.Count; i++)
+                if (assets[i].GetString("path") is { } path && IsTexture(path)
+                    && assets[i].GetString("stock_sha256") is { Length: 64 } sha256)
+                    found.TryAdd(sha256, (path, firmware));
+        }
+        return found;
+    }
+
     private static void Add(Dictionary<string, string> stock, Dictionary<string, long> bytes, JsonValue entry)
     {
         if (entry.GetString("path") is not { Length: > 0 } path || entry.GetString("stock_sha256") is not { Length: 64 } sha256)

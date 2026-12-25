@@ -1353,4 +1353,33 @@ public class ThemeBrowserTests
         browser.Update(X);
         Assert.Equal(DialogKind.None, browser.Dialog);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_message_of_a_new_version_comes_before_the_question_after_a_system_update(bool ok)
+    {
+        var browser = new ThemeBrowser();
+        Assert.True(browser.TellNews());
+        browser.AskReapply();
+        Assert.Equal(DialogKind.News, browser.Dialog);
+        Assert.Equal(new[] { "OK" }, browser.DialogOptions);
+
+        browser.SetCount(3);   // the library was read again meanwhile
+        Assert.Equal(DialogKind.News, browser.Dialog);
+        browser.Update(ok ? X : O);
+
+        Assert.Equal(DialogKind.Reapply, browser.Dialog);
+        Assert.Equal(ThemeAction.None, browser.TakeAction());
+    }
+
+    [Fact]
+    public void The_message_of_a_new_version_waits_for_an_open_question()
+    {
+        var browser = new ThemeBrowser();
+        browser.AskReapply();
+
+        Assert.False(browser.TellNews());
+        Assert.Equal(DialogKind.Reapply, browser.Dialog);
+    }
 }

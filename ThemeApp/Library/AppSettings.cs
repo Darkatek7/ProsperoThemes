@@ -85,6 +85,18 @@ public sealed record AppSettings(bool AllAppsBackgrounds, string StoreUrl, strin
     public NoOriginalKind NoOriginalTold { get; init; }
 
     /// <summary>
+    /// The one-time message of a new version the user has seen ("news_seen"): <see cref="News"/> once it was shown. Null on
+    /// settings of an earlier version.
+    /// </summary>
+    public string? NewsSeen { get; init; }
+
+    /// <summary>The message this version shows once: Restore defaults finds originals in the spare system copy (01.000.045).</summary>
+    public const string News = "spare-originals";
+
+    /// <summary>Whether to show the message: only to someone who used an earlier version (<paramref name="hadSettings"/>).</summary>
+    public bool ShowsNews(bool hadSettings) => hadSettings && NewsSeen != News;
+
+    /// <summary>
     /// The firmware to ask a report for on the System tab, or null: only a named firmware without a bundled catalog
     /// (<paramref name="hasCatalog"/>) that was not asked about yet.
     /// </summary>
@@ -101,7 +113,7 @@ public sealed record AppSettings(bool AllAppsBackgrounds, string StoreUrl, strin
     public static AppSettings Parse(string? json, Func<string> newDeviceId)
     {
         bool all = false, replace = false, sounds = true, newest = false, hideAi = false;
-        string url = DefaultStoreUrl, device = "", skipped = "", asked = "", volume = "", music = "", told = "";
+        string url = DefaultStoreUrl, device = "", skipped = "", asked = "", volume = "", music = "", told = "", news = "";
         // The SDK's parser, not System.Text.Json: JsonDocument seeds its hashing from the BCL's crypto
         // random source, which pulls OpenSSL imports the console cannot link (see ThemePack.Hash).
         if (!string.IsNullOrWhiteSpace(json) && JsonValue.TryParse(json, out JsonValue root) && root.Type == JsonType.Object)
@@ -118,6 +130,7 @@ public sealed record AppSettings(bool AllAppsBackgrounds, string StoreUrl, strin
             volume = root.GetString("sound_volume");
             music = root.GetString("music_volume");
             told = root.GetString("no_original_told");
+            news = root.GetString("news_seen");
         }
         if (!IsDeviceId(device)) device = newDeviceId();
         return new AppSettings(all, url, device)
@@ -125,7 +138,7 @@ public sealed record AppSettings(bool AllAppsBackgrounds, string StoreUrl, strin
             ReplaceEarlierThemes = replace, Sounds = sounds, LibrarySort = newest ? LibrarySort.Newest : LibrarySort.Name, HideAi = hideAi,
             ReapplySkipped = skipped.Length > 0 ? skipped : null, ReportAsked = asked.Length > 0 ? asked : null,
             SoundVolume = VolumeOf(volume, DefaultSoundVolume), MusicVolume = VolumeOf(music, DefaultMusicVolume),
-            NoOriginalTold = RestoreLimits.ParseKinds(told),
+            NoOriginalTold = RestoreLimits.ParseKinds(told), NewsSeen = news.Length > 0 ? news : null,
         };
     }
 
@@ -144,6 +157,7 @@ public sealed record AppSettings(bool AllAppsBackgrounds, string StoreUrl, strin
         if (ReapplySkipped is { Length: > 0 }) o["reapply_skipped"] = ReapplySkipped;
         if (ReportAsked is { Length: > 0 }) o["report_asked"] = ReportAsked;
         if (NoOriginalTold != NoOriginalKind.None) o["no_original_told"] = RestoreLimits.KindsText(NoOriginalTold);
+        if (NewsSeen is { Length: > 0 }) o["news_seen"] = NewsSeen;
         return o.Write(indented: true) + "\n";
     }
 

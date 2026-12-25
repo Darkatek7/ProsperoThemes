@@ -240,7 +240,7 @@ public sealed class ThemeApplier
 
     /// <summary>Step names <see cref="Progress"/> reports.</summary>
     public const string StepBackup = "Backing up", StepReset = "Resetting", StepWrite = "Writing", StepRestore = "Restoring",
-        StepMusic = "Music volume";
+        StepMusic = "Music volume", StepCheck = "Checking", StepRecover = "Recovering";
 
     /// <summary>
     /// Targets the last plan could not place: a per-app background for a title without one, a file this console
@@ -256,6 +256,8 @@ public sealed class ThemeApplier
 
     // What PutBackByName brought back in this apply, for its message.
     private string _putBack = "";
+    // How many backgrounds came back from another firmware's original (ImportOtherTexture).
+    private int _putBackTextures;
 
     private Dictionary<string, string>? _written;
     private Dictionary<string, string>? _originals;
@@ -553,6 +555,7 @@ public sealed class ThemeApplier
     {
         bool all = (parts & ThemePart.All) == ThemePart.All;
         if ((parts & (ThemePart.Icons | ThemePart.Sounds)) != 0) parts |= ThemePart.Icons | ThemePart.Sounds;
+        NothingBackedUp = false;
         try
         {
             List<(string Device, string Backup, string Logical)> plans = BackedUp();
@@ -563,11 +566,15 @@ public sealed class ThemeApplier
                 orphans = orphans.Where(p => (ThemeParts.OfLogical(p.Logical) & parts) != 0).ToList();
             }
             if (plans.Count == 0 && orphans.Count == 0)
+            {
+                NothingBackedUp = true;
                 return Fail(all ? "there are no on-console backups, so nothing was written."
                     : "nothing of the chosen parts has a backup, so nothing was written.");
+            }
             Refreshed.Clear();
             NoOriginal.Clear();
             _putBack = "";
+            _putBackTextures = 0;
             _sharedBackupTiles = _sharedLiveTiles = null;
             // The pack the state names, read before the state is written again.
             StatePack? kept = all ? null : ReadStatePack();
@@ -635,7 +642,7 @@ public sealed class ThemeApplier
             string gone = missing == 0 ? "" : $" {missing} file(s) no longer exist on the console and were left out.";
             string which = all ? "original(s)" : $"original(s) of {string.Join(", ", ThemeParts.List(parts & ThemePart.All).ConvertAll(ThemeParts.Label))}";
             return errors.Count == 0
-                ? new ApplyResult(true, $"{NoOriginalNote()}{RestartNote(restored)}{RefreshedNote()}{_putBack}Restored and verified {restored.Count} {which}.{gone}", restored)
+                ? new ApplyResult(true, $"{NoOriginalNote()}{RestartNote(restored)}{RefreshedNote()}{_putBack}{PutBackTexturesNote()}Restored and verified {restored.Count} {which}.{gone}", restored)
                 : new ApplyResult(false,
                     $"{NoOriginalNote()}{RestartNote(restored)}Restored {restored.Count} of {total} original(s); failed: {string.Join("; ", errors)}.", restored);
         }
@@ -643,6 +650,38 @@ public sealed class ThemeApplier
         {
             return Fail($"restore failed: {ex.Message}");
         }
+    }
+
+    /// <summary>True when the last <see cref="RestoreOriginals(ThemePart)"/> wrote nothing because nothing it covers was ever backed up.</summary>
+    public bool NothingBackedUp { get; private set; }
+
+    /// <summary>
+    /// The catalog's files of <paramref name="parts"/> that are not this firmware's original on the console and have no backup
+    /// that is: what Restore defaults cannot bring back on its own (<see cref="SpareOriginals"/> looks for them). A file that already
+    /// shows another firmware's original is not one of them. Reads only.
+    /// </summary>
+    public List<string> MissingOriginals(ThemePart parts)
+    {
+        if ((parts & (ThemePart.Icons | ThemePart.Sounds)) != 0) parts |= ThemePart.Icons | ThemePart.Sounds;
+        var missing = new List<string>();
+        List<string> paths = Stock.Paths.Where(p => (ThemeParts.OfLogical(p) & parts) != 0).ToList();
+        for (int i = 0; i < paths.Count; i++)
+        {
+            Progress?.Report(StepCheck, i + 1, paths.Count);
+            string logical = paths[i];
+            if (!Stock.TryStock(logical, out string stock) || !AssetRoots.TryResolve(logical, out string device, out _)) continue;
+            string backup = $"{_dataRoot}/{BackupFolder}/{logical}";
+            long expected = Stock.StockBytes(logical), kept = _files.Length(backup);
+            if (kept >= 0 && (expected <= 0 || kept == expected) && _files.Hash(backup) == stock) continue;
+            long size = _files.Length(device);
+            if (size < 0 || size > MaxFileBytes) continue;
+            string live = _files.Hash(device);
+            if (live == stock) continue;
+            string other = OtherFirmwarePath(logical);
+            if (StockCatalog.IsTexture(logical) && _files.Exists(other) && _files.Hash(other) == live) continue;
+            missing.Add(logical);
+        }
+        return missing;
     }
 
     /// <summary>What <see cref="ImportOriginal"/> did with a file.</summary>
@@ -711,6 +750,53 @@ public sealed class ThemeApplier
         return OriginalImport.OtherFirmware;
     }
 
+    /// <summary>
+    /// Keeps <paramref name="data"/>, a background that is another firmware's original (the caller checked it against that
+    /// firmware's catalog; <paramref name="source"/> is its path there), as what Restore defaults puts back. The picture is the
+    /// console's own kind, only the file is another firmware's: a plain <c>.dds</c> is stored as <c>.zst</c> for a console that
+    /// wants one and the other way round. It has to have the size and texture format of the console's file. It never becomes
+    /// this firmware's original: a real one found later replaces it. Only the data root is written.
+    /// </summary>
+    public OriginalImport ImportOtherTexture(string logical, string source, ReadOnlySpan<byte> data)
+    {
+        if (!StockCatalog.IsTexture(logical) || !StockCatalog.IsTexture(source) || !Stock.TryStock(logical, out _)
+            || !AssetRoots.TryResolve(logical, out string device, out _) || !_files.Exists(device))
+            return OriginalImport.NotListed;
+        bool packed = logical.EndsWith(".zst", StringComparison.Ordinal), given = source.EndsWith(".zst", StringComparison.Ordinal);
+        byte[] texture;
+        try { texture = packed == given ? data.ToArray() : packed ? Zstd.Store(data) : Zstd.Decompress(data); }
+        catch (InvalidDataException) { return OriginalImport.NotStock; }
+        using (FileBytes live = _files.ReadFile(device))
+            if (PayloadCompat.Mismatch(texture, live.Span) is not null) return OriginalImport.NotStock;
+        string path = OtherFirmwarePath(logical), hash = ThemePack.Hash(texture);
+        if (_files.Exists(path) && _files.Hash(path) == hash) { AddToIndex(logical); return OriginalImport.AlreadyThere; }
+        _files.CreateDirectoryRecursive(ParentOf(path));
+        _files.WriteAllBytes(path + ".tmp", texture);
+        _files.Move(path + ".tmp", path);
+        if (_files.Hash(path) != hash) throw new InvalidOperationException($"{path} does not match what was written");
+        AddToIndex(logical);
+        return OriginalImport.OtherFirmware;
+    }
+
+    // Restore defaults for a background without an original of this firmware: another firmware's (ImportOtherTexture). Null when
+    // there is none, or when it no longer fits the console's file; false when the console already shows it.
+    private bool? PutBackTexture(string device, string logical)
+    {
+        string path = OtherFirmwarePath(logical);
+        if (!_files.Exists(path)) return null;
+        using FileBytes texture = _files.ReadFile(path);
+        string hash = ThemePack.Hash(texture.Span);
+        if (_files.Hash(device) == hash) return false;
+        using (FileBytes live = _files.ReadFile(device))
+            if (PayloadCompat.Mismatch(texture.Span, live.Span) is not null) return null;
+        WriteVerified(device, texture.Span, hash);
+        _putBackTextures++;
+        return true;
+    }
+
+    private string PutBackTexturesNote() =>
+        _putBackTextures == 0 ? "" : $"{_putBackTextures} background(s) came back from another firmware's originals. ";
+
     private string OtherFirmwarePath(string logical) => $"{_dataRoot}/{OtherFirmwareFolder}/{logical}.p5stock";
 
     /// <summary>
@@ -721,6 +807,7 @@ public sealed class ThemeApplier
     /// </summary>
     private bool? PutBackFromOtherFirmware(string device, string logical)
     {
+        if (StockCatalog.IsTexture(logical)) return PutBackTexture(device, logical);
         string path = OtherFirmwarePath(logical);
         if (!logical.EndsWith(".rco", StringComparison.Ordinal) || !_files.Exists(path)) return null;
         using FileBytes payload = _files.ReadFile(path);
