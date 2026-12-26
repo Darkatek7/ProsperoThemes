@@ -115,10 +115,19 @@ launch evidence are recorded separately below.
     they are converted (unpacked, or stored as an uncompressed Zstandard frame). The picture has to have the size, format and byte
     count this firmware's catalog says (`StockCatalog.FitsTexture`); from 12.x to 13.x that leaves out `Library_BG_blue_Low_Angle_001`,
     `bg_NPXS40053` and `bg_image_load_error`. It never counts as this firmware's original, is kept with its SHA-256 and written only
-    when that still matches, and never on a firmware without a catalog.
+    when that still matches.
   - **An older helper** (v11, still running after an app update) answers `ERR unknown`: the app goes on with it for everything else and
     asks for a restart of the console only when files are missing.
-  - **Not covered:** a title's own background (`pic0.dds`, not a system file) and firmware without a catalog.
+  - **Not covered:** a title's own background (`pic0.dds`, not a system file).
+  - **Firmware without a catalog** (since 01.000.048, `StockCatalog.Assume`): what the bundled catalogs next to it agree on, without the
+    icon container. All 45 other files are the same from 9.60 to 12.70 and from 13.00 to 14.42. The applier asks for proof per file
+    (`ThemeApplier.TryStock`): its backup, live file or recorded original is that very file. Without one the file counts as unknown, as
+    before, and is only looked for in the spare copy. The System tab still says "no catalog yet" and asks for a report.
+  - **Tile icons of single games** (since 01.000.048): `appmeta/<TID>/icon0.png` in a pack, layer `icon`. `ThemeApplier` writes
+    `/user/app/<TID>/sce_sys/icon0.png` when the title has it (everything ShadowMount mounts), else `/user/appmeta/<TID>/icon0.png`; on
+    the 13.00 console app.db names the first for 60 titles and the second for 7. Any PNG size is taken. ThemeHelper v13 is needed for the
+    first path: with an older one still running these icons are left out and the result asks for a restart. ShadowMount's second copy
+    is the original when the backup is gone, unless an app before 01.000.048 wrote it.
   - **Titles' own backgrounds** (since 01.000.047, issue 27): backups that two or more titles share were made from a theme's files. For
     a ShadowMount title (`userapp/<TID>/sce_sys/pic0.dds`) the untouched copy in `/user/appmeta/<TID>/pic0.dds` then goes back and
     becomes the backup; any other title is reported as without an original.
@@ -245,6 +254,13 @@ launch evidence are recorded separately below.
   shared `AskApply`): the parts to tick, the app background scope question, or the plain question. Nothing is applied before
   that question is confirmed, and none opens while the app is busy. A failed download never goes on; if the user has left the
   Themes tab (or another question is open) when the scan ends, the download notice is all there is.
+- **Store loads step aside** (since 01.000.048): a store list or its pictures loading is no "busy" for the buttons
+  (`Program.Blocked`, `ThemeRenderer.OnlyLoads`). An apply, a restore, a scan or an avatar stops them after the request on its way
+  (`QueueBehindLoads`), and `ResumeLoads` goes on afterwards without a notice, first with the tab on screen. The pictures share one
+  connection (`StoreHttpClient.GetKept`).
+- **A look applied again** (`ReapplyLook`, since 01.000.048) is written in one pass (`ThemeApplier.ApplyLook`): each file is backed up,
+  written and checked once, and the top theme whose file fits wins. Looks over 64 MiB of packs, or with original icons in them, still go
+  theme by theme. A file that already holds what the app wrote last is checked but not written again.
 - **Download queue** (Themes tab): X, Download on another card while a download (or any other job) runs does not say "Please wait"
   but queues it: the notice reads `Queued “name” · 2 waiting`, and the card carries a "Queued" badge (the one downloading,
   "Downloading"). The downloads run strictly one at a time, in the order they were asked for (`DownloadQueue`, which holds the
