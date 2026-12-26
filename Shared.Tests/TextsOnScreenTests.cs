@@ -214,6 +214,21 @@ public sealed class TextsOnScreenTests : IDisposable
         }
     }
 
+    /// <summary>The result of Restore defaults joins three sentences: together they are cut after two lines too.</summary>
+    [Theory]
+    [MemberData(nameof(Codes))]
+    public void The_joined_restore_notice_fits_a_toast(string code)
+    {
+        Use(code);
+        AtlasFont font = Font("inter-28");
+        for (int kinds = 0; kinds < 64; kinds++)
+        {
+            string notice = RestoreLimits.ResultLine((NoOriginalKind)kinds) + L.T("Icons and sounds change after the next restart of the console.") + " " +
+                L.F("Restored and verified {0} original(s).", 214);
+            Assert.True(font.Wrap(notice, 1300, 9).Count <= 2, notice);
+        }
+    }
+
     [Theory]
     [MemberData(nameof(Codes))]
     public void The_tabs_and_the_button_hints_have_room(string code)
