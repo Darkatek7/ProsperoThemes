@@ -42,8 +42,13 @@ This happens when the spare system copy was changed too, holds an incomplete sys
 - **A system update** by Sony also writes the original files again. Don't update just for this: a newer firmware may not be
   supported by your jailbreak.
 
-The backgrounds of games and apps (`pic0.dds`) belong to the game, not to the system. They only come back from the app's
-backups; reinstalling the game brings them back too.
+## Backgrounds of games and apps
+
+The background of a game or app (`pic0.dds`) belongs to the game, not to the system. It comes back from the app's backups. If such a
+backup was made while a theme was already on the console (for example because `/data/prospero-themes` had been deleted), it holds
+the theme's picture. Since 01.000.047 the app notices this when several games have the same backup. For games registered by
+ShadowMountPlus it then takes the original from the second copy the console keeps in `/user/appmeta/<title ID>/`. For a game that has no
+such copy, reinstall it to get its background back.
 
 ## Can they be taken from an update file (PUP)?
 

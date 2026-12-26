@@ -84,6 +84,14 @@ public static class AssetRoots
     /// </summary>
     public const string AllAppsBackground = "allapps/pic0.dds";
 
+    /// <summary>
+    /// Whether a logical path is a title's own background as the console keeps it: <c>userapp/&lt;TID&gt;/sce_sys/pic0.dds</c> or
+    /// <c>appmeta/&lt;TID&gt;/pic0.dds</c>.
+    /// </summary>
+    public static bool IsTitleBackground(string logical) =>
+        (logical.StartsWith(UserApp + "/", StringComparison.Ordinal) || logical.StartsWith(AppMeta + "/", StringComparison.Ordinal))
+        && logical.EndsWith("/pic0.dds", StringComparison.Ordinal);
+
     /// <summary>The home background of every title without its own image, and the theme's main background.</summary>
     public const string HubBackground = VshAsset + "/bg_hub_default.dds.zst";
 

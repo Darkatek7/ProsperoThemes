@@ -36,7 +36,7 @@ public static class ThemeParts
     {
         string path = target.Path;
         if (target.Layer == ThemePack.StockLayer) return ThemePart.Icons | ThemePart.Sounds;
-        if (path == AssetRoots.AllAppsBackground || AssetRoots.IsAppBackground(path, out _) || IsTitleImage(path)) return ThemePart.AppBackgrounds;
+        if (path == AssetRoots.AllAppsBackground || AssetRoots.IsAppBackground(path, out _) || AssetRoots.IsTitleBackground(path)) return ThemePart.AppBackgrounds;
         if (target.Layer == ThemePack.VagLayer || target.Layer == "sound" || path.EndsWith(".at9", StringComparison.OrdinalIgnoreCase))
             return ThemePart.Sounds;
         if (target.Layer == ThemePack.SvgLayer) return ThemePart.Icons;
@@ -57,17 +57,12 @@ public static class ThemeParts
         if (logical.EndsWith(".rco", StringComparison.OrdinalIgnoreCase)) return ThemePart.Icons | ThemePart.Sounds;
         if (logical.EndsWith(".at9", StringComparison.OrdinalIgnoreCase)) return ThemePart.Sounds;
         if (logical.StartsWith(AssetRoots.Rnps + "/", StringComparison.Ordinal)) return ThemePart.Tiles;
-        if (IsTitleImage(logical)) return ThemePart.AppBackgrounds;
+        if (AssetRoots.IsTitleBackground(logical)) return ThemePart.AppBackgrounds;
         if (logical.StartsWith(AssetRoots.VshAsset + "/", StringComparison.Ordinal)
             && (logical.EndsWith(".dds.zst", StringComparison.Ordinal) || logical.EndsWith(".dds", StringComparison.Ordinal)))
             return logical.StartsWith(AssetRoots.VshAsset + "/bg_", StringComparison.Ordinal) ? ThemePart.Background : ThemePart.Background | ThemePart.Other;
         return ThemePart.Other;
     }
-
-    // A title's own entry image as the console keeps it: userapp/<TID>/sce_sys/pic0.dds or appmeta/<TID>/pic0.dds.
-    private static bool IsTitleImage(string path) =>
-        (path.StartsWith(AssetRoots.UserApp + "/", StringComparison.Ordinal) || path.StartsWith(AssetRoots.AppMeta + "/", StringComparison.Ordinal))
-        && path.EndsWith("/pic0.dds", StringComparison.Ordinal);
 
     /// <summary>The parts a pack has something for.</summary>
     public static ThemePart In(ThemePackManifest manifest)

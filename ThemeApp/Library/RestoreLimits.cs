@@ -179,6 +179,8 @@ public static class RestoreLimits
         if (kinds == NoOriginalKind.None) return "";
         return notice switch
         {
+            NoOriginalNotice.NotFound when kinds == NoOriginalKind.AppBackgrounds => "Some games and apps still show a theme’s background, because "
+                + "their own picture is not on this console any more. Reinstall such a game or app to get its background back.",
             NoOriginalNotice.NotFound => "No original " + Names(kinds) + " found on this console. They are Sony’s, so for copyright reasons the app "
                 + "can’t include them. You can import your own backup from a USB drive: see the guide on GitHub.",
             NoOriginalNotice.RestartNeeded => "The theme helper from before the update is still running. After a restart, use Restore defaults "
@@ -223,6 +225,7 @@ public static class RestoreLimits
     /// <summary>The description of the System tab's Restore defaults row on this console (the default one without kinds).</summary>
     public static string RowText(NoOriginalKind kinds) =>
         kinds == NoOriginalKind.None ? "Put every background, icon and sound back to the original"
+            : kinds == NoOriginalKind.AppBackgrounds ? "No original of some app backgrounds: reinstall those apps to get it back"
             : "No backup of the " + ShortNames(kinds) + ": looks in the spare system copy";
 
     /// <summary>The text of the Restore defaults question (without parts) on this console.</summary>
@@ -240,8 +243,9 @@ public static class RestoreLimits
     }
 
     // What is special on this console, in one short sentence (the questions show five lines at most).
-    private static string Limit(NoOriginalKind kinds) =>
-        "There is no backup of the original " + ShortNames(kinds) + ", so the app looks in the console’s spare system copy.";
+    private static string Limit(NoOriginalKind kinds) => kinds == NoOriginalKind.AppBackgrounds
+        ? "Some apps have no original background any more; reinstalling them brings it back."
+        : "There is no backup of the original " + ShortNames(kinds) + ", so the app looks in the console’s spare system copy.";
 
     /// <summary>The kinds in words, in a fixed order ("backgrounds, tile icons and home music").</summary>
     public static string Names(NoOriginalKind kinds)
