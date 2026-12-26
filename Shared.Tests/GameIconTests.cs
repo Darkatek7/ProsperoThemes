@@ -39,6 +39,7 @@ public class GameIconTests
         var files = new RcoSvgTests.MemoryDeviceFiles();
         files.Files[MountedIcon] = Png(1);
         files.Files[MountedCopy] = Png(1);
+        files.Files["/user/app/" + Mounted + "/sce_sys/pic0.dds"] = files.Files["/user/appmeta/" + Mounted + "/pic0.dds"] = Dxt1Kit.Bc7(64, 32, Dxt1Kit.Colour);
         files.Files[PackageIcon] = Png(2);
         return files;
     }
@@ -66,6 +67,28 @@ public class GameIconTests
         Assert.True(Applier(files).RestoreOriginals(ThemePart.Tiles).Success);
         Assert.Equal(Png(1), files.Files[MountedIcon]);
         Assert.Equal(Png(2), files.Files[PackageIcon]);
+    }
+
+    [Theory]
+    [InlineData(true, true, true, true, "app")]        // mounted: 39 titles of the test console
+    [InlineData(true, false, false, false, "app")]     // mounted, without the second copy
+    [InlineData(false, true, false, true, "meta")]     // from a package
+    [InlineData(true, true, false, true, "meta")]      // from a package that has its icon in both places (ASTRO's PLAYROOM)
+    [InlineData(true, true, false, false, "app meta")] // no background tells: both
+    [InlineData(false, false, false, false, "")]
+    public void The_background_tells_which_of_two_icons_a_title_shows(bool appIcon, bool metaIcon, bool appPicture, bool metaPicture, string written)
+    {
+        var files = new RcoSvgTests.MemoryDeviceFiles();
+        if (appIcon) files.Files[MountedIcon] = Png(1);
+        if (metaIcon) files.Files[MountedCopy] = Png(1);
+        if (appPicture) files.Files["/user/app/" + Mounted + "/sce_sys/pic0.dds"] = [1];
+        if (metaPicture) files.Files["/user/appmeta/" + Mounted + "/pic0.dds"] = [1];
+        ApplyResult result = Applier(files).Apply(Pack((Mounted, Png(9))));
+        Assert.Equal(written.Length > 0, result.Success);
+        Assert.Equal(written, string.Join(" ", result.Written.Select(w => w == MountedIcon ? "app" : "meta")));
+        if (!result.Success) return;
+        Assert.True(Applier(files).RestoreOriginals().Success);
+        Assert.All(result.Written, w => Assert.Equal(Png(1), files.Files[w]));
     }
 
     [Fact]
