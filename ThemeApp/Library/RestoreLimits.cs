@@ -179,6 +179,8 @@ public static class RestoreLimits
         if (kinds == NoOriginalKind.None) return "";
         return notice switch
         {
+            NoOriginalNotice.NotFound when kinds == NoOriginalKind.AppBackgrounds => "Some games and apps still show a theme’s background, because "
+                + "their own picture is not on this console any more. Reinstall such a game or app to get its background back.",
             NoOriginalNotice.NotFound => "No original " + Names(kinds) + " found on this console. They are Sony’s, so for copyright reasons the app "
                 + "can’t include them. You can import your own backup from a USB drive: see the guide on GitHub.",
             NoOriginalNotice.RestartNeeded => "The theme helper from before the update is still running. After a restart, use Restore defaults "

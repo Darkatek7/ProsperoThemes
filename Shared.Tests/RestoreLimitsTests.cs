@@ -128,6 +128,14 @@ public class RestoreLimitsTests
     }
 
     [Fact]
+    public void The_notice_for_app_backgrounds_alone_says_to_reinstall()
+    {
+        string text = RestoreLimits.NoticeText(NoOriginalKind.AppBackgrounds, NoOriginalNotice.NotFound);
+        Assert.Contains("Reinstall", text);
+        Assert.DoesNotContain("Sony", text);
+    }
+
+    [Fact]
     public void What_no_console_copy_had_says_why_the_app_does_not_bring_it()
     {
         string text = RestoreLimits.NoticeText(NoOriginalKind.Backgrounds, NoOriginalNotice.NotFound);

@@ -2312,6 +2312,137 @@ public class ThemeApplierTests
         if (logical is not null) Assert.Equal(logical, found);
     }
 
+    // ---- titles whose backup was made from a theme's file (issue 27) ---------------------
+
+    private static string Mounted(string tid) => $"/user/app/{tid}/sce_sys/pic0.dds";
+    private static string MountedBackup(string tid) => $"/data/prospero-themes/backup/original/userapp/{tid}/sce_sys/pic0.dds";
+
+    /// <summary>
+    /// Two games ShadowMount registered (each picture is there twice) and two installed from a package, all showing one theme's picture.
+    /// </summary>
+    private static FakeDeviceFiles ThemedTitles(out byte[] theme)
+    {
+        theme = BackgroundKit.Dds(128, 64, 10, 20, 30);
+        var fake = new FakeDeviceFiles();
+        for (int i = 1; i <= 2; i++)
+        {
+            fake.Files[Mounted($"PPSA0000{i}")] = theme;
+            fake.Files[TitleFile($"PPSA0000{i}")] = BackgroundKit.Dds(128, 64, (byte)(50 * i), 8, 8);
+            fake.Files[TitleFile($"PPSA0001{i}")] = theme;
+        }
+        return fake;
+    }
+
+    private static void BackUpAsTheyAre(FakeDeviceFiles fake)
+    {
+        string[] mounted = ["PPSA00001", "PPSA00002"], packages = ["PPSA00011", "PPSA00012"];
+        foreach (string tid in mounted) fake.Files[MountedBackup(tid)] = fake.Files[Mounted(tid)];
+        foreach (string tid in packages) fake.Files[TitleBackup(tid)] = fake.Files[TitleFile(tid)];
+        fake.Files["/data/prospero-themes/backup/index.txt"] = Encoding.UTF8.GetBytes(string.Join('\n',
+            mounted.Select(t => $"userapp/{t}/sce_sys/pic0.dds").Concat(packages.Select(t => $"appmeta/{t}/pic0.dds"))) + "\n");
+    }
+
+    [Fact]
+    public void Restore_takes_a_titles_background_from_its_second_copy_when_the_backup_is_a_themes_picture()
+    {
+        FakeDeviceFiles fake = ThemedTitles(out byte[] theme);
+        BackUpAsTheyAre(fake);
+        var applier = new ThemeApplier(fake, () => FixedNow);
+
+        ApplyResult result = applier.RestoreOriginals();
+
+        Assert.True(result.Success, result.Message);
+        foreach (string tid in new[] { "PPSA00001", "PPSA00002" })
+        {
+            Assert.Equal(fake.Files[TitleFile(tid)], fake.Files[Mounted(tid)]);
+            Assert.Equal(fake.Files[TitleFile(tid)], fake.Files[MountedBackup(tid)]);
+        }
+        // A title from a package has no second copy: it stays, and the app says so.
+        Assert.Equal(theme, fake.Files[TitleFile("PPSA00011")]);
+        Assert.Equal(new[] { "appmeta/PPSA00011/pic0.dds", "appmeta/PPSA00012/pic0.dds" }, applier.NoOriginal.OrderBy(p => p, StringComparer.Ordinal));
+        Assert.StartsWith("App backgrounds stay as they are: no original found.", result.Message);
+        Assert.Equal(2, result.Written.Count);
+
+        // The second time the backups are right.
+        Assert.True(applier.RestoreOriginals().Success);
+        Assert.Equal(fake.Files[TitleFile("PPSA00001")], fake.Files[Mounted("PPSA00001")]);
+    }
+
+    [Fact]
+    public void Restore_keeps_the_picture_of_a_game_that_was_installed_again()
+    {
+        FakeDeviceFiles fake = ThemedTitles(out byte[] theme);
+        BackUpAsTheyAre(fake);
+        byte[] own = BackgroundKit.Dds(128, 64, 60, 160, 60);
+        fake.Files[TitleFile("PPSA00011")] = own;
+        var applier = new ThemeApplier(fake, () => FixedNow);
+
+        Assert.True(applier.RestoreOriginals().Success);
+
+        Assert.Equal(own, fake.Files[TitleFile("PPSA00011")]);
+        Assert.Equal(own, fake.Files[TitleBackup("PPSA00011")]);
+        Assert.Equal(theme, fake.Files[TitleFile("PPSA00012")]);
+        Assert.Equal(new[] { "appmeta/PPSA00012/pic0.dds" }, applier.NoOriginal);
+    }
+
+    [Fact]
+    public void Restore_keeps_a_picture_two_titles_really_share()
+    {
+        FakeDeviceFiles fake = ThemedTitles(out byte[] theme);
+        byte[] shared = BackgroundKit.Dds(128, 64, 70, 70, 70);
+        fake.Files.Remove(TitleFile("PPSA00011"));
+        fake.Files.Remove(TitleFile("PPSA00012"));
+        foreach (string tid in new[] { "PPSA00001", "PPSA00002" })
+        {
+            fake.Files[TitleFile(tid)] = shared;
+            fake.Files[MountedBackup(tid)] = shared;
+        }
+        fake.Files["/data/prospero-themes/backup/index.txt"] = "userapp/PPSA00001/sce_sys/pic0.dds\nuserapp/PPSA00002/sce_sys/pic0.dds\n"u8.ToArray();
+        var applier = new ThemeApplier(fake, () => FixedNow);
+
+        ApplyResult result = applier.RestoreOriginals();
+
+        Assert.True(result.Success, result.Message);
+        Assert.Empty(applier.NoOriginal);
+        Assert.Equal(shared, fake.Files[Mounted("PPSA00001")]);
+        Assert.Equal(shared, fake.Files[Mounted("PPSA00002")]);
+    }
+
+    [Fact]
+    public void Apply_backs_up_the_second_copy_when_a_theme_is_on_the_titles_and_the_backups_are_gone()
+    {
+        FakeDeviceFiles fake = ThemedTitles(out _);
+        ThemeApplier applier = AllApps(fake);
+
+        ApplyResult result = applier.Apply(MakePack(null, (AssetRoots.AllAppsBackground, BackgroundKit.Dds(128, 64, 200, 0, 0))));
+
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(fake.Files[TitleFile("PPSA00001")], fake.Files[MountedBackup("PPSA00001")]);
+        Assert.Equal(fake.Files[TitleFile("PPSA00002")], fake.Files[MountedBackup("PPSA00002")]);
+        Assert.NotEqual(fake.Files[TitleFile("PPSA00001")], fake.Files[Mounted("PPSA00001")]);
+    }
+
+    [Fact]
+    public void A_second_copy_is_not_taken_over_a_picture_that_is_no_themes()
+    {
+        // A game update replaced one copy: the shown picture is the title's own, although the copies differ.
+        FakeDeviceFiles fake = new();
+        byte[] own = BackgroundKit.Dds(128, 64, 40, 40, 40);
+        fake.Files[Mounted("PPSA00001")] = own;
+        fake.Files[TitleFile("PPSA00001")] = BackgroundKit.Dds(128, 64, 90, 90, 90);
+        ThemeApplier applier = AllApps(fake);
+
+        Assert.True(applier.Apply(MakePack(null, (AssetRoots.AllAppsBackground, BackgroundKit.Dds(128, 64, 200, 0, 0)))).Success);
+
+        Assert.Equal(own, fake.Files[MountedBackup("PPSA00001")]);
+        // Without its backup the app's own record says that the shown picture is a theme's, so the second copy goes back.
+        fake.Files.Remove(MountedBackup("PPSA00001"));
+        fake.Files.Remove("/data/prospero-themes/backup/originals.txt");
+        ThemeApplier later = new(fake, () => FixedNow);
+        Assert.True(later.RestoreOriginals().Success);
+        Assert.Equal(fake.Files[TitleFile("PPSA00001")], fake.Files[Mounted("PPSA00001")]);
+    }
+
     // ---- PS4 titles: the theme's BC7 background becomes their DXT1 one ------------
 
     private const string Ps5Title = "PPSA01650", Cusa = "CUSA01127";
