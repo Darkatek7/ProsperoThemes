@@ -124,8 +124,9 @@ launch evidence are recorded separately below.
     (`ThemeApplier.TryStock`): its backup, live file or recorded original is that very file. Without one the file counts as unknown, as
     before, and is only looked for in the spare copy. The System tab still says "no catalog yet" and asks for a report.
   - **Tile icons of single games** (since 01.000.048): `appmeta/<TID>/icon0.png` in a pack, layer `icon`. `ThemeApplier` writes
-    `/user/app/<TID>/sce_sys/icon0.png` when the title has it (everything ShadowMount mounts), else `/user/appmeta/<TID>/icon0.png`; on
-    the 13.00 console app.db names the first for 60 titles and the second for 7. Any PNG size is taken. ThemeHelper v13 is needed for the
+    `/user/app/<TID>/sce_sys/icon0.png` for a mounted title (ShadowMount) and `/user/appmeta/<TID>/icon0.png` for one from a package. Either
+    can have both files; `pic0.dds` next to the icon tells which one the home screen shows, and without any both are written
+    (`IconFiles`; agrees with app.db for all 67 titles of the 13.00 console). Any PNG size is taken. ThemeHelper v13 is needed for the
     first path: with an older one still running these icons are left out and the result asks for a restart. ShadowMount's second copy
     is the original when the backup is gone, unless an app before 01.000.048 wrote it.
   - **Titles' own backgrounds** (since 01.000.047, issue 27): backups that two or more titles share were made from a theme's files. For

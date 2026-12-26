@@ -1824,7 +1824,7 @@ public sealed class ThemeApplier
 
             if (AssetRoots.IsAppBackground(target.Path, out string titleId))
             {
-                string? own = OwnFile(titleId, "pic0.dds");
+                string? own = OwnBackground(titleId);
                 if (own is null)
                 {
                     Skipped.Add(L.F("{0}: has no background of its own", titleId));
@@ -1837,14 +1837,13 @@ public sealed class ThemeApplier
 
             if (AssetRoots.IsAppIcon(target.Path, out titleId))
             {
-                string? own = _files.WritesTitleIcons ? OwnFile(titleId, "icon0.png") : null;
-                if (own is null)
+                List<string> icons = _files.WritesTitleIcons ? IconFiles(titleId) : [];
+                if (icons.Count == 0) iconsLeft++;
+                foreach (string own in icons)
                 {
-                    iconsLeft++;
-                    continue;
+                    AssetRoots.TryResolve(own, out string each, out _);
+                    plans.Add(new Plan(target, each, $"{_dataRoot}/{BackupFolder}/{own}", own));
                 }
-                AssetRoots.TryResolve(own, out string each, out _);
-                plans.Add(new Plan(target, each, $"{_dataRoot}/{BackupFolder}/{own}", own));
                 continue;
             }
 
@@ -1886,16 +1885,27 @@ public sealed class ThemeApplier
     /// Every title's own entry background that exists on the console: homebrew keeps it in
     /// <c>/user/app/&lt;TID&gt;/sce_sys/pic0.dds</c>, store apps in <c>/user/appmeta/&lt;TID&gt;/pic0.dds</c>.
     /// </summary>
-    /// <summary>
-    /// The logical path of the title's own <paramref name="file"/> (<c>pic0.dds</c>, <c>icon0.png</c>) the home screen shows, or null
-    /// when it has none. The console's app.db names the same one: of 67 titles, 60 their folder under <c>/user/app</c>, 7 (from
-    /// packages) the one under <c>/user/appmeta</c>.
-    /// </summary>
-    private string? OwnFile(string titleId, string file)
+    /// <summary>The logical path of a title's own entry background, or null when it has none.</summary>
+    private string? OwnBackground(string titleId)
     {
-        if (_files.Exists($"/user/app/{titleId}/sce_sys/{file}")) return $"{AssetRoots.UserApp}/{titleId}/sce_sys/{file}";
-        if (_files.Exists($"/user/appmeta/{titleId}/{file}")) return $"{AssetRoots.AppMeta}/{titleId}/{file}";
+        if (_files.Exists($"/user/app/{titleId}/sce_sys/pic0.dds")) return $"{AssetRoots.UserApp}/{titleId}/sce_sys/pic0.dds";
+        if (_files.Exists($"/user/appmeta/{titleId}/pic0.dds")) return $"{AssetRoots.AppMeta}/{titleId}/pic0.dds";
         return null;
+    }
+
+    /// <summary>
+    /// The logical paths of the title's tile icon the home screen may show; none when the title is not installed. A mounted title
+    /// (ShadowMount) shows the one under <c>/user/app</c>, one from a package the one under <c>/user/appmeta</c>, but either can have
+    /// both files. What tells them apart is the background: only a mounted title has it under <c>/user/app</c>. With no background
+    /// at all both icons are written. This agrees with app.db for all 67 titles of a 13.00 console (2026-12-26).
+    /// </summary>
+    private List<string> IconFiles(string titleId)
+    {
+        string mounted = $"{AssetRoots.UserApp}/{titleId}/sce_sys/icon0.png", package = $"{AssetRoots.AppMeta}/{titleId}/icon0.png";
+        bool inApp = _files.Exists($"/user/app/{titleId}/sce_sys/icon0.png"), inMeta = _files.Exists($"/user/appmeta/{titleId}/icon0.png");
+        if (!inApp || !inMeta) return inApp ? [mounted] : inMeta ? [package] : [];
+        if (_files.Exists($"/user/app/{titleId}/sce_sys/pic0.dds")) return [mounted];
+        return _files.Exists($"/user/appmeta/{titleId}/pic0.dds") ? [package] : [mounted, package];
     }
 
     private IEnumerable<string> AllAppBackgrounds()
