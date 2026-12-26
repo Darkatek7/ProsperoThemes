@@ -145,7 +145,12 @@ public static class SpareOriginals
             }
             finally { spare.Close(); }
         }
-        catch (Exception ex) { return new SpareResult(SpareState.Unavailable, missing, missing, Problem: ex.Message); }
+        catch (Exception ex)
+        {
+            var failed = new SpareResult(SpareState.Unavailable, missing, missing, Problem: ex.Message);
+            try { return Known(failed); }
+            catch { return stock.Assumed ? failed with { Missing = [], NotFound = [] } : failed; }   // unclear files are not called missing
+        }
     }
 
     /// <summary><see cref="Fetch"/>, then <see cref="ThemeApplier.RestoreOriginals(ThemePart)"/>, with one message for both.</summary>

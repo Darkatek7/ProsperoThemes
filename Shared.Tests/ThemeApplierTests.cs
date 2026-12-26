@@ -1967,6 +1967,62 @@ public class ThemeApplierTests
         Assert.Equal([Path1], applier.NoOriginal);
     }
 
+    // A firmware newer than every catalog.
+    private static StockCatalog NewerCatalog(byte[] stock) => StockCatalog.Assume(CatalogWithSize(Path1, stock), null);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void After_an_update_to_a_firmware_nobody_knows_its_own_file_is_the_original(bool apply)
+    {
+        // The backup is the old firmware's, which the assumed catalog expects; the update brought another file.
+        byte[] old = Live("old"), own = Live("new firmware");
+        var fake = DeviceWithLive((Dev1, old));
+        Assert.True(new ThemeApplier(fake, () => FixedNow) { Stock = CatalogWithSize(Path1, old) }.Apply(SingleTargetPack()).Success);
+        fake.Files[Dev1] = own;
+
+        ThemeApplier Now() => new(fake, () => FixedNow) { Stock = NewerCatalog(old) };
+        if (apply) Assert.True(Now().Apply(SingleTargetPack()).Success);
+        Assert.True(Now().RestoreOriginals().Success);
+        Assert.Equal(own, fake.Files[Dev1]);
+        Assert.Equal(own, fake.Files[Backup1]);
+    }
+
+    [Fact]
+    public void On_a_firmware_newer_than_every_catalog_the_spare_copy_only_replaces_a_themes_file()
+    {
+        byte[] old = Live("old"), own = Live("new firmware");
+        // The console's own file, never themed: the spare copy has the firmware from before the update.
+        var fake = DeviceWithLive((Dev1, own));
+        var (_, found, _) = RestoreWithSpare(fake, NewerCatalog(old), new FakeSpare((Path1, old)));
+        Assert.Equal(SpareState.NoCatalog, found.State);
+        Assert.Equal(own, fake.Files[Dev1]);
+        Assert.False(fake.Files.ContainsKey(Backup1));
+
+        // Themed, with this firmware's own file as the backup: that one goes back.
+        Assert.True(new ThemeApplier(fake, () => FixedNow) { Stock = NewerCatalog(old) }.Apply(SingleTargetPack()).Success);
+        RestoreWithSpare(fake, NewerCatalog(old), new FakeSpare((Path1, old)));
+        Assert.Equal(own, fake.Files[Dev1]);
+
+        // Themed and the backup gone: the older firmware's file is the best there is.
+        Assert.True(new ThemeApplier(fake, () => FixedNow) { Stock = NewerCatalog(old) }.Apply(SingleTargetPack()).Success);
+        fake.Files.Remove(Backup1);
+        RestoreWithSpare(fake, NewerCatalog(old), new FakeSpare((Path1, old)));
+        Assert.Equal(old, fake.Files[Dev1]);
+    }
+
+    [Fact]
+    public void A_theme_that_brings_the_expected_file_proves_nothing()
+    {
+        byte[] own = Live("own"), expected = Zst("expected");
+        var fake = DeviceWithLive((Dev1, own));
+        ThemeApplier Now() => new(fake, () => FixedNow) { Stock = NewerCatalog(expected) };
+        Assert.True(Now().Apply(MakePack(null, (Path1, expected))).Success);
+        Assert.True(Now().RestoreOriginals().Success);
+        Assert.Equal(own, fake.Files[Dev1]);
+        Assert.Equal(own, fake.Files[Backup1]);
+    }
+
     [Fact]
     public void Once_the_console_shows_the_expected_original_an_assumed_catalog_counts_for_that_file()
     {

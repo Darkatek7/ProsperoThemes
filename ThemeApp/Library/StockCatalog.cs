@@ -62,6 +62,12 @@ public sealed class StockCatalog
     public bool Assumed { get; private init; }
 
     /// <summary>
+    /// For an <see cref="Assumed"/> one: catalogs on both sides of the firmware agree, so it is as good as certain. With one side only
+    /// (older than every catalog, or newer) the firmware may have changed a file.
+    /// </summary>
+    public bool Between { get; private init; }
+
+    /// <summary>
     /// What to expect on a firmware nobody measured: the files, and the tile icons, that are the same in the catalog
     /// <paramref name="below"/> it and in the one <paramref name="above"/> it (either may be null: then the other's). Every file but
     /// the icon container was the same on all catalogued firmware from 9.60 to 12.70 and again from 13.00 to 14.42, so
@@ -69,6 +75,7 @@ public sealed class StockCatalog
     /// </summary>
     public static StockCatalog Assume(StockCatalog? below, StockCatalog? above)
     {
+        bool between = below is { Count: > 0 } && above is { Count: > 0 };
         if (below is not { Count: > 0 }) below = above;
         if (above is not { Count: > 0 }) above = below;
         if (below is not { Count: > 0 } || above is null) return Empty;
@@ -78,7 +85,7 @@ public sealed class StockCatalog
         return new StockCatalog(stock,
             below._bytes.Where(f => stock.ContainsKey(f.Key)).ToDictionary(StringComparer.Ordinal), null, 0, [],
             below._textures.Where(f => stock.ContainsKey(f.Key)).ToDictionary(StringComparer.Ordinal),
-            below._tiles.Where(t => above._tiles.ContainsKey(t.Key)).ToDictionary(StringComparer.Ordinal)) { Assumed = true };
+            below._tiles.Where(t => above._tiles.ContainsKey(t.Key)).ToDictionary(StringComparer.Ordinal)) { Assumed = true, Between = between };
     }
 
     /// <summary>

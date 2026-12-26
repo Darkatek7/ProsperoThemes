@@ -60,6 +60,7 @@ public class GameIconTests
         Assert.Contains("1 game icon(s): not installed on this console", result.Message);
         Assert.StartsWith("Icons change after the next restart", result.Message);
         Assert.All(result.Written, w => Assert.True(ThemeApplier.LoadsWithShell(w)));
+        Assert.Empty(Applier(files).ShellBackups(result.Written));   // the helper takes 64 at most, and a console can have more games
 
         Assert.Equal(ThemePart.Tiles, Look.Restorable(Encoding.UTF8.GetString(files.Files["/data/prospero-themes/look.json"]), Encoding.UTF8.GetString(files.Files["/data/prospero-themes/backup/index.txt"])));
         Assert.True(Applier(files).RestoreOriginals(ThemePart.Tiles).Success);

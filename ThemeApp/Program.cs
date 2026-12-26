@@ -2313,6 +2313,9 @@ internal sealed class ThemeApp : ProsperoApp
     protected override void OnUnload()
     {
         _worker?.Join();
+        // A job that waited for the store's pictures must not start now: nobody would wait for it.
+        _queuedJob = _avatarQueued = _afterFit = null;
+        _downloadQueue.Clear();
         _results.RunPending();
         _http?.Dispose();
         _preview.Dispose();
