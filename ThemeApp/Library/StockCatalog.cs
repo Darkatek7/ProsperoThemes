@@ -24,14 +24,16 @@ public sealed class StockCatalog
 
     /// <summary>
     /// The SHA-256 of the firmware's own tile icons (<see cref="FirmwareReport.TileIcons"/>): the same on every untouched console from
-    /// 10.00 to 14.42 (firmware reports). The Welcome tile has two, the second one seen from 10.00 to 11.60.
+    /// 10.00 to 14.42 (firmware reports). Two tiles have an older icon too: Welcome (10.00 to 11.60) and Live TV (shipped with 13.00
+    /// and 13.20, where the live copy already has the newer one).
     /// </summary>
     private static readonly Dictionary<string, string[]> KnownTiles = new(StringComparer.Ordinal)
     {
         ["rnps/NPXS40016/appdb/NPXS40053/icon0.png"] = ["2ce159d8e62f88092a176443a67c8dc43a580bdbf04f7b6902d21fb7df4eb03f"],
         ["rnps/NPXS40016/appdb/NPXS40054/icon0.png"] = ["e4d86985a1f9b0eafa8b6728e84f0c76b06fb5465c9ed4ada1576bc431343d51"],
         ["rnps/NPXS40016/appdb/NPXS40056/icon0.png"] = ["9f365cbb82331def2877d2d0a938091eedc77c7932cbd477e03d4438e2b5f57a"],
-        ["rnps/NPXS40016/appdb/NPXS40305/icon0.png"] = ["fb3b48ab820fd8345eeb35699f1d441509c840ba18c05d6b2fac790c067de58b"],
+        ["rnps/NPXS40016/appdb/NPXS40305/icon0.png"] =
+            ["fb3b48ab820fd8345eeb35699f1d441509c840ba18c05d6b2fac790c067de58b", "d5fb25466d43aaafa53db23a802e5766c84aba0a97d45882c22f6b75c51c929b"],
         ["rnps/NPXS40037/appdb/default/icon0.png"] = ["e588e96321fe979ce7c0bdfc3fb8a057403fd104af81a597e4def8b265acb580"],
         ["rnps/NPXS40047/appdb/default/icon0.png"] = ["83f40783fe87a20026ebf13885c8b8ff6fcf4cc6410eb281019148446fa6710b"],
         ["rnps/NPXS40063/appdb/default/icon0.png"] =

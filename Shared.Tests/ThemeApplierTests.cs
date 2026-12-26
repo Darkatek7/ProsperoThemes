@@ -1768,6 +1768,8 @@ public class ThemeApplierTests
         Assert.False(catalog.TryStock(GalleryTile, out _));
         Assert.True(catalog.IsOriginal(GalleryTile, "9c0e9f73e32d03dad0761168a89cccacceff09e655ebdc634e5b6b12bd82d032"));
         Assert.False(catalog.IsOriginal(GalleryTile, Sha(TileTheme)));
+        // Sony's older Live TV icon, on untouched 13.00 and 13.20 consoles.
+        Assert.True(catalog.IsOriginal("rnps/NPXS40016/appdb/NPXS40305/icon0.png", "d5fb25466d43aaafa53db23a802e5766c84aba0a97d45882c22f6b75c51c929b"));
     }
 
     [Theory]
