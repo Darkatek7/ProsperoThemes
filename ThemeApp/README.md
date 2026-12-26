@@ -122,6 +122,8 @@ launch evidence are recorded separately below.
   - **Titles' own backgrounds** (since 01.000.047, issue 27): backups that two or more titles share were made from a theme's files. For
     a ShadowMount title (`userapp/<TID>/sce_sys/pic0.dds`) the untouched copy in `/user/appmeta/<TID>/pic0.dds` then goes back and
     becomes the backup; any other title is reported as without an original.
+    `backup/title-pictures.txt` keeps the hash of such a picture, so the last one left is still recognised. A title that shows a picture
+    that is neither the theme's nor last written by the app was installed again: that picture becomes its backup.
   - **What the app says**, by kind and never by path (13 tile backgrounds are "backgrounds"): once after an apply that meets a new
     kind (`RestoreLimits.ShouldTell`, `no_original_told` in settings.json), that there is no backup and Restore defaults can look; after
     each restore that left something, that it was not found and that Sony's files can't be included for copyright reasons, or that a

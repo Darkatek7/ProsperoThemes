@@ -2383,6 +2383,21 @@ public class ThemeApplierTests
         Assert.Equal(own, fake.Files[TitleBackup("PPSA00011")]);
         Assert.Equal(theme, fake.Files[TitleFile("PPSA00012")]);
         Assert.Equal(new[] { "appmeta/PPSA00012/pic0.dds" }, applier.NoOriginal);
+
+        // Only one such backup is left now, like no other one: a later start of the app still knows what it is.
+        var later = new ThemeApplier(fake, () => FixedNow);
+        fake.Hashes.Clear();
+        Assert.False(string.IsNullOrEmpty(later.RestoreOriginals().Message));
+        Assert.Equal(new[] { "appmeta/PPSA00012/pic0.dds" }, later.NoOriginal);
+        Assert.Equal(own, fake.Files[TitleFile("PPSA00011")]);
+        Assert.Single(fake.Hashes, p => p == TitleBackup("PPSA00011"));   // 8 MB each on a console
+
+        // That game is installed again as well.
+        fake.Files[TitleFile("PPSA00012")] = BackgroundKit.Dds(128, 64, 60, 60, 160);
+        var last = new ThemeApplier(fake, () => FixedNow);
+        Assert.True(last.RestoreOriginals().Success);
+        Assert.Empty(last.NoOriginal);
+        Assert.Equal(BackgroundKit.Dds(128, 64, 60, 60, 160), fake.Files[TitleFile("PPSA00012")]);
     }
 
     [Fact]

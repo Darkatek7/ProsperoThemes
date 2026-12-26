@@ -138,6 +138,12 @@ public sealed class ThemeApplier
     /// </summary>
     public const string OriginalsRecord = "backup/originals.txt";
 
+    /// <summary>
+    /// Pictures found in the backups of several titles at once, so a theme's (<see cref="SharedTitles"/>), by the title they were found
+    /// at. Kept, because after the others are put right the last such backup is no longer like another one.
+    /// </summary>
+    public const string TitlePicturesRecord = "backup/title-pictures.txt";
+
     /// <summary>Where a backup goes when the system replaced its file: <c>backup/replaced/&lt;time&gt;/&lt;logical&gt;</c>.</summary>
     public const string ReplacedFolder = "backup/replaced";
 
@@ -261,6 +267,9 @@ public sealed class ThemeApplier
 
     private Dictionary<string, string>? _written;
     private Dictionary<string, string>? _originals;
+    private Dictionary<string, string>? _titlePictures;
+    // During a restore: the hashes SharedTitles took, by path, so that RestoreOne does not read the same 8 MB again. Each is used once.
+    private Dictionary<string, string>? _titleHashes;
     // The hashes two or more system tile backgrounds share (StockLook), among the backups and among the live files; found
     // once per operation, the live ones before anything is written.
     private HashSet<string>? _sharedBackupTiles, _sharedLiveTiles;
@@ -585,6 +594,7 @@ public sealed class ThemeApplier
             NoOriginal.Clear();
             _putBack = "";
             _putBackTextures = 0;
+            _titleHashes = new Dictionary<string, string>(StringComparer.Ordinal);
             _sharedBackupTiles = _sharedLiveTiles = null;
             _sharedBackupTitles = _sharedLiveTitles = null;
             // The pack the state names, read before the state is written again.
@@ -1416,18 +1426,20 @@ public sealed class ThemeApplier
     private bool RestoreOne(string device, string backup, string logical)
     {
         if (!_files.Exists(device)) return false;
-        string liveHash = _files.Hash(device), originalHash = _files.Hash(backup);
+        bool title = AssetRoots.IsTitleBackground(logical);
+        HashSet<string> shared = title ? SharedTitles(live: false) : [];
+        string liveHash = HashOnce(device), originalHash = HashOnce(backup);
         FileBytes? original = null;
         try
         {
-            if (AssetRoots.IsTitleBackground(logical) && SharedTitles(live: false).Contains(originalHash))
+            if (title && shared.Contains(originalHash))
             {
                 // Several titles with one picture: these backups were most likely made from a theme's files, after the app's folder
                 // had been deleted with the theme still applied (issue 27).
                 HashSet<string> shown = SharedTitles(live: true);   // now, before this restore writes any of them
                 bool copied = TitleCopy(logical, out string copy);
                 string copyHash = copied ? _files.Hash(copy) : "";
-                if (copied && copyHash != originalHash && !SharedTitles(live: false).Contains(copyHash))
+                if (copied && copyHash != originalHash && !shared.Contains(copyHash))
                 {
                     using FileBytes own = _files.ReadFile(copy);
                     if (liveHash != copyHash) WriteVerified(device, own.Span, copyHash);
@@ -1437,6 +1449,7 @@ public sealed class ThemeApplier
                 // A copy with the same picture: it is the titles' own after all. No other copy: nothing better than the backup.
                 if (!copied || copyHash != originalHash)
                 {
+                    Record(TitlePicturesRecord, TitlePictures(), logical, originalHash);
                     if (liveHash != originalHash && !shown.Contains(liveHash) && !(Written().TryGetValue(device, out string? wrote) && wrote == liveHash))
                     {
                         // The game was installed again since: what it shows is its own picture.
@@ -1528,13 +1541,27 @@ public sealed class ThemeApplier
     /// The hashes the backgrounds of two or more titles share, among the live files or among their backups: a theme's all-apps
     /// picture. Of 30 titles on a console no two had the same picture of their own.
     /// </summary>
-    private HashSet<string> SharedTitles(bool live) => live
-        ? _sharedLiveTitles ??= Shared(AllAppBackgrounds().Select(l => AssetRoots.TryResolve(l, out string device, out _) ? device : ""))
-        : _sharedBackupTitles ??= Shared(ReadIndex().Where(AssetRoots.IsTitleBackground).Distinct(StringComparer.Ordinal)
-            .Select(l => $"{_dataRoot}/{BackupFolder}/{l}"));
+    private HashSet<string> SharedTitles(bool live)
+    {
+        if ((live ? _sharedLiveTitles : _sharedBackupTitles) is { } found) return found;
+        List<string> paths = (live
+                ? AllAppBackgrounds().Select(l => AssetRoots.TryResolve(l, out string device, out _) ? device : "")
+                : ReadIndex().Where(AssetRoots.IsTitleBackground).Distinct(StringComparer.Ordinal).Select(l => $"{_dataRoot}/{BackupFolder}/{l}"))
+            .Where(p => p.Length > 0 && _files.Exists(p) && _files.Length(p) <= MaxFileBytes).ToList();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        found = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; i < paths.Count; i++)
+        {
+            Progress?.Report(StepCheck, i + 1, paths.Count);
+            string hash = _files.Hash(paths[i]);
+            if (_titleHashes is not null) _titleHashes[paths[i]] = hash;
+            if (!seen.Add(hash)) found.Add(hash);
+        }
+        found.UnionWith(TitlePictures().Values);
+        return live ? _sharedLiveTitles = found : _sharedBackupTitles = found;
+    }
 
-    private HashSet<string> Shared(IEnumerable<string> paths) => paths.Where(p => p.Length > 0 && _files.Exists(p))
-        .Select(_files.Hash).GroupBy(h => h, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
+    private string HashOnce(string path) => _titleHashes is not null && _titleHashes.Remove(path, out string? hash) ? hash : _files.Hash(path);
 
     /// <summary>The hashes two or more system tile backgrounds share, among the live files or among their backups.</summary>
     private HashSet<string> SharedTiles(bool live)
@@ -1903,6 +1930,8 @@ public sealed class ThemeApplier
     private void RecordWritten(string device, string sha256) => Record(WrittenRecord, Written(), device, sha256);
 
     private Dictionary<string, string> Originals() => _originals ??= ReadRecord(OriginalsRecord);
+
+    private Dictionary<string, string> TitlePictures() => _titlePictures ??= ReadRecord(TitlePicturesRecord);
 
     private void RecordOriginal(string logical, string sha256) => Record(OriginalsRecord, Originals(), logical, sha256);
 

@@ -133,6 +133,11 @@ public class RestoreLimitsTests
         string text = RestoreLimits.NoticeText(NoOriginalKind.AppBackgrounds, NoOriginalNotice.NotFound);
         Assert.Contains("Reinstall", text);
         Assert.DoesNotContain("Sony", text);
+        foreach (string other in new[] { RestoreLimits.RowText(NoOriginalKind.AppBackgrounds), RestoreLimits.PartsDialogText(NoOriginalKind.AppBackgrounds) })
+        {
+            Assert.Contains("einstall", other);
+            Assert.DoesNotContain("spare system copy", other);
+        }
     }
 
     [Fact]
