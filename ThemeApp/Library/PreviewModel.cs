@@ -231,8 +231,10 @@ public sealed class PreviewModel
         // The icon each system tile gets from the pack, by its target path; a target of an unknown tile comes after.
         var icons = new Dictionary<string, string>(StringComparer.Ordinal);
         var unknown = new List<(string Id, PreviewTab Tab, string Path)>();
+        var gameIcons = new Dictionary<string, string>(StringComparer.Ordinal);   // by title id
         foreach (ThemePackTarget target in manifest.Targets)
         {
+            if (AssetRoots.IsAppIcon(target.Path, out string titleId)) gameIcons[titleId] = target.File;
             if (!target.Path.StartsWith(AssetRoots.Rnps + "/", StringComparison.Ordinal) || !target.File.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
                 continue;
             icons[target.Path] = target.File;
@@ -303,9 +305,10 @@ public sealed class PreviewModel
             if (own is not null) pictures[AppKey(id)] = own;
         }
 
-        // Apps the pack gives a background of their own: the ones with a picture first, then those with only the DDS target.
+        // Apps the pack gives an icon or a background of their own: the ones with a picture first, then those with only the DDS target.
         var apps = new List<string>();
-        foreach (string tid in previews.Apps.Keys) if (!knownIds.Contains(tid)) apps.Add(tid);
+        foreach (string tid in gameIcons.Keys) if (!knownIds.Contains(tid)) apps.Add(tid);
+        foreach (string tid in previews.Apps.Keys) if (!knownIds.Contains(tid) && !apps.Contains(tid)) apps.Add(tid);
         foreach (ThemePackTarget target in manifest.Targets)
             if (AppBackgroundOf(target.Path) is { } tid && !knownIds.Contains(tid) && !apps.Contains(tid)) apps.Add(tid);
         for (int i = 0; i < Math.Min(apps.Count, MaxAppTiles); i++)
@@ -314,6 +317,7 @@ public sealed class PreviewModel
             previews.Apps.TryGetValue(tid, out string? own);
             games.Add(new PreviewTile(tid, tid, PreviewTab.Games, PreviewTileKind.App)
             {
+                IconFile = gameIcons.GetValueOrDefault(tid),
                 PictureFile = own,
                 Symbol = 1,
                 Hue = 215,

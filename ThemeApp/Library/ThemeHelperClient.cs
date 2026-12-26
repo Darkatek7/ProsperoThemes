@@ -22,12 +22,20 @@ public static class ThemeHelperClient
     public const int Port = 9071;
     public const int LoaderPort = 9021;
     /// <summary>The build tag this app expects; ThemeHelper/Program.cs BuildTag.</summary>
-    public const int ExpectedTag = 12;
+    public const int ExpectedTag = 13;
     /// <summary>
-    /// The oldest running helper the app still works with. v12 only added SPARE, so after an update the app goes on with a running
-    /// v11 and says that a restart is needed only when a restore wants the spare system copy (<see cref="SpareSystem"/>).
+    /// The oldest running helper the app still works with. v12 only added SPARE and v13 the titles' tile icons, so after an update the
+    /// app goes on with a running v11 and says that a restart is needed only when a restore wants the spare system copy
+    /// (<see cref="SpareSystem"/>) or a theme has icons for games (<see cref="WritesTitleIcons"/>).
     /// </summary>
     public const int OldestTag = 11;
+
+    // The tag of the helper that answered last; 0 before any did.
+    private static volatile int _runningTag;
+
+    /// <summary>Whether the running helper writes the titles' tile icons (v13).</summary>
+    public static bool WritesTitleIcons => _runningTag >= 13;
+
     /// <summary>The start of the problem <see cref="EnsureRunning"/> reports when another build of the helper holds the port.</summary>
     public const string DifferentHelperPrefix = "A different theme helper is already running";
     public const string ElfPath = DeviceThemeLibrary.AssetRoot + "/ThemeHelper.elf";
@@ -86,7 +94,7 @@ public static class ThemeHelperClient
 
     private static string? CheckTag(string reply) =>
         reply.StartsWith($"OK PONG {Port} v", StringComparison.Ordinal)
-        && int.TryParse(reply.AsSpan(reply.LastIndexOf('v') + 1), out int tag) && tag is >= OldestTag and <= ExpectedTag
+        && int.TryParse(reply.AsSpan(reply.LastIndexOf('v') + 1), out int tag) && (_runningTag = tag) is >= OldestTag and <= ExpectedTag
             ? null
             : $"{DifferentHelperPrefix} ({reply}). Please restart the console.";
 
@@ -534,6 +542,8 @@ public sealed class HelperDeviceFiles : IDeviceFiles
     public long FreeBytes(string path) => IsThemeRoot(path) ? ThemeHelperClient.Free(path) : -1;
 
     public bool CanPatch => true;
+
+    public bool WritesTitleIcons => ThemeHelperClient.WritesTitleIcons;
 
     public void PatchFile(string path, long offset, ReadOnlySpan<byte> data)
     {

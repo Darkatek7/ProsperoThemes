@@ -79,7 +79,7 @@ public static class RestoreLimits
     {
         if (logical.EndsWith(".rco", StringComparison.OrdinalIgnoreCase)) return NoOriginalKind.IconsAndSounds;
         if (logical.EndsWith(".at9", StringComparison.OrdinalIgnoreCase)) return NoOriginalKind.Music;
-        if (logical.StartsWith(AssetRoots.Rnps + "/", StringComparison.Ordinal)) return NoOriginalKind.TileIcons;
+        if (logical.StartsWith(AssetRoots.Rnps + "/", StringComparison.Ordinal) || AssetRoots.IsTitleIcon(logical)) return NoOriginalKind.TileIcons;
         ThemePart part = ThemeParts.OfLogical(logical);
         if (part == ThemePart.AppBackgrounds) return NoOriginalKind.AppBackgrounds;
         if (part == ThemePart.Background) return NoOriginalKind.Backgrounds;

@@ -59,6 +59,9 @@ public interface IDeviceFiles
     /// </summary>
     bool CanPatch => false;
 
+    /// <summary>Whether the titles' tile icons can be written (ThemeHelper v13); an older helper refuses their paths.</summary>
+    bool WritesTitleIcons => true;
+
     /// <summary>
     /// Overwrites <paramref name="data"/> at <paramref name="offset"/> of an existing file, which keeps its size. Needs no
     /// free space, unlike <see cref="WriteFile"/> plus <see cref="Move"/> (issue #13).
@@ -961,13 +964,14 @@ public sealed class ThemeApplier
     // ---- planning ---------------------------------------------------------
 
     /// <summary>
-    /// Files the home screen reads only when it starts: the tile icons and the container of the system icons and UI
+    /// Files the home screen reads only when it starts: the tile icons, also of single games, and the container of the system icons and UI
     /// sounds. A restart of SceShellUI shows them without a restart of the console.
     /// </summary>
     public static bool LoadsWithShell(string device) =>
         device.StartsWith("/mnt/rnps/", StringComparison.Ordinal)
         || device.StartsWith(AssetRoots.ShippedRnpsMount + "/", StringComparison.Ordinal)
-        || device.EndsWith(".rco", StringComparison.Ordinal);
+        || device.EndsWith(".rco", StringComparison.Ordinal)
+        || AssetRoots.TryLogical(device, out string logical) && AssetRoots.IsTitleIcon(logical);
 
     /// <summary>
     /// The backup of each of <paramref name="written"/> that <see cref="LoadsWithShell"/>, as (backup, device): what goes
@@ -1153,7 +1157,7 @@ public sealed class ThemeApplier
                             drop.Add(plan);
                         }
                     }
-                    else if (PayloadCompat.Mismatch(payload, stock.Span, sameSize: !IsTitleBackground(plan.Target.Path)) is { } mismatch)
+                    else if (PayloadCompat.Mismatch(payload, stock.Span, sameSize: !IsTitleBackground(plan.Target.Path) && !AssetRoots.IsAppIcon(plan.Target.Path, out _)) is { } mismatch)
                     {
                         Skipped.Add($"{plan.Logical}: {mismatch}");
                         drop.Add(plan);
@@ -1370,9 +1374,16 @@ public sealed class ThemeApplier
             // The app only changes the file the home screen shows, so the other copy still tells what the original is. It is
             // only taken over a file that is a theme's: a game update may have replaced one copy and not the other.
             string copyHash = _files.Hash(copy);
-            if (copyHash == liveHash) return device;
-            bool themed = known || Written().TryGetValue(device, out string? own) && own == liveHash || SharedTitles(live: true).Contains(liveHash);
-            if (themed && !SharedTitles(live: true).Contains(copyHash)) return copy;
+            bool themed = known || Written().TryGetValue(device, out string? own) && own == liveHash;
+            // An app from before 01.000.048 wrote a game's icon to the other copy.
+            bool copyThemed = Written().TryGetValue(copy, out string? wroteCopy) && wroteCopy == copyHash;
+            if (copyHash == liveHash && !(themed && copyThemed)) return device;
+            if (AssetRoots.IsTitleBackground(logical))
+            {
+                themed = themed || SharedTitles(live: true).Contains(liveHash);
+                copyThemed = copyThemed || SharedTitles(live: true).Contains(copyHash);
+            }
+            if (themed && !copyThemed) return copy;
         }
         if (known || Written().TryGetValue(device, out string? last) && last == liveHash) return null;
         return strict ? null : device;
@@ -1602,15 +1613,15 @@ public sealed class ThemeApplier
     }
 
     /// <summary>
-    /// The second copy ShadowMount keeps of a title's background: it copies a game's <c>sce_sys</c> to <c>/user/app/&lt;TID&gt;</c>, which
+    /// The second copy ShadowMount keeps of a title's background or tile icon: it copies a game's <c>sce_sys</c> to <c>/user/app/&lt;TID&gt;</c>, which
     /// the home screen shows and the app changes (<see cref="AllAppBackgrounds"/>), and its pictures to <c>/user/appmeta/&lt;TID&gt;</c>
     /// as well, which the app then leaves alone. False for a title that only has the second one (installed from a package).
     /// </summary>
     private bool TitleCopy(string logical, out string copy)
     {
         copy = "";
-        if (!AssetRoots.IsTitleBackground(logical) || !logical.StartsWith(AssetRoots.UserApp + "/", StringComparison.Ordinal)) return false;
-        copy = $"/user/appmeta/{logical.Split('/')[1]}/pic0.dds";
+        if (!AssetRoots.IsTitleBackground(logical) && !AssetRoots.IsTitleIcon(logical) || !logical.StartsWith(AssetRoots.UserApp + "/", StringComparison.Ordinal)) return false;
+        copy = $"/user/appmeta/{logical.Split('/')[1]}/{logical.Split('/')[^1]}";
         return _files.Exists(copy) && _files.Length(copy) > 0 && _files.Length(copy) <= MaxFileBytes;
     }
 
@@ -1752,7 +1763,7 @@ public sealed class ThemeApplier
             error = ex.Message;
             return false;
         }
-        error = plans.Count > 0 ? "" : layers.All(l => l.Parts == ThemePart.All) ? "pack has no applicable targets" : "the chosen parts of this theme have no applicable targets";
+        error = plans.Count > 0 ? "" : Skipped.Count > 0 ? "nothing in this theme fits this console: " + string.Join("; ", Skipped) : layers.All(l => l.Parts == ThemePart.All) ? "pack has no applicable targets" : "the chosen parts of this theme have no applicable targets";
         return plans.Count > 0;
     }
 
@@ -1766,6 +1777,7 @@ public sealed class ThemeApplier
     {
         var plans = new List<Plan>();
         var perApp = new List<Plan>();
+        int iconsLeft = 0;
         foreach (ThemePackTarget target in manifest.Targets)
         {
             // An unknown layer is skipped, as ThemePack.Validate's warning promises.
@@ -1789,7 +1801,7 @@ public sealed class ThemeApplier
 
             if (AssetRoots.IsAppBackground(target.Path, out string titleId))
             {
-                string? own = OwnBackground(titleId);
+                string? own = OwnFile(titleId, "pic0.dds");
                 if (own is null)
                 {
                     Skipped.Add($"{titleId}: has no background of its own");
@@ -1800,11 +1812,28 @@ public sealed class ThemeApplier
                 continue;
             }
 
+            if (AssetRoots.IsAppIcon(target.Path, out titleId))
+            {
+                string? own = _files.WritesTitleIcons ? OwnFile(titleId, "icon0.png") : null;
+                if (own is null)
+                {
+                    iconsLeft++;
+                    continue;
+                }
+                AssetRoots.TryResolve(own, out string each, out _);
+                plans.Add(new Plan(target, each, $"{_dataRoot}/{BackupFolder}/{own}", own));
+                continue;
+            }
+
             if (!AssetRoots.TryResolve(target.Path, out string device, out string reason))
                 throw new ThemePackException($"{target.Path}: {reason}");
 
             plans.Add(Locate(target, target.Path, device));
         }
+
+        // One line for all of them: a theme can have an icon for dozens of games a console does not have.
+        if (iconsLeft > 0)
+            Skipped.Add(_files.WritesTitleIcons ? $"{iconsLeft} game icon(s): not installed on this console" : $"{iconsLeft} game icon(s): {OldHelper}");
 
         // The system tiles (Media Gallery, All Apps, Game Library…) each show their own stock background, not
         // bg_hub_default: they get the theme's main background too, unless the pack names the file itself.
@@ -1834,13 +1863,20 @@ public sealed class ThemeApplier
     /// Every title's own entry background that exists on the console: homebrew keeps it in
     /// <c>/user/app/&lt;TID&gt;/sce_sys/pic0.dds</c>, store apps in <c>/user/appmeta/&lt;TID&gt;/pic0.dds</c>.
     /// </summary>
-    /// <summary>The logical path of a title's own entry background, or null when it has none.</summary>
-    private string? OwnBackground(string titleId)
+    /// <summary>
+    /// The logical path of the title's own <paramref name="file"/> (<c>pic0.dds</c>, <c>icon0.png</c>) the home screen shows, or null
+    /// when it has none. The console's app.db names the same one: of 67 titles, 60 their folder under <c>/user/app</c>, 7 (from
+    /// packages) the one under <c>/user/appmeta</c>.
+    /// </summary>
+    private string? OwnFile(string titleId, string file)
     {
-        if (_files.Exists($"/user/app/{titleId}/sce_sys/pic0.dds")) return $"{AssetRoots.UserApp}/{titleId}/sce_sys/pic0.dds";
-        if (_files.Exists($"/user/appmeta/{titleId}/pic0.dds")) return $"{AssetRoots.AppMeta}/{titleId}/pic0.dds";
+        if (_files.Exists($"/user/app/{titleId}/sce_sys/{file}")) return $"{AssetRoots.UserApp}/{titleId}/sce_sys/{file}";
+        if (_files.Exists($"/user/appmeta/{titleId}/{file}")) return $"{AssetRoots.AppMeta}/{titleId}/{file}";
         return null;
     }
+
+    // Why the icons of games are left out while the helper from before the update runs.
+    private const string OldHelper = "restart the console once, then apply the theme again";
 
     private IEnumerable<string> AllAppBackgrounds()
     {

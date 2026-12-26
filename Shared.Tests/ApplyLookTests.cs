@@ -186,6 +186,25 @@ public class ApplyLookTests
     }
 
     [Fact]
+    public void A_saved_look_gives_the_system_tiles_what_the_look_shows_there()
+    {
+        // The second theme's main background replaced the first one's picture of a system tile; the third has its own for another.
+        var layers = new[]
+        {
+            Layer("a", new Item(Tile, "background", null, Zst("a tile")), new Item(OtherTile, "background", null, Zst("a other"))),
+            Layer("b", new Item(Hub, "background", null, Zst("b"))),
+            Layer("c", new Item(OtherTile, "background", null, Zst("c other"))),
+        };
+        RcoSvgTests.MemoryDeviceFiles look = Console(), saved = Console();
+        Assert.True(Applier(look, false).ApplyLook(layers)!.Success);
+        LookPack.Mix mix = LookPack.Build(layers.Select(l => new LookLayer(l.Source, l.Pack.Manifest.Id, l.Pack.Manifest.Name, l.Parts)).ToList(),
+            layer => layers.Single(l => l.Source == layer.Pack).Pack, "My mix 1");
+        Assert.True(Applier(saved, false).Apply(ThemePack.Open(mix.Archive)).Success);
+        foreach (string file in new[] { Hub, Tile, OtherTile }) Assert.Equal(look.Files["/system_ex/" + file], saved.Files["/system_ex/" + file]);
+        Assert.Equal(Zst("b"), saved.Files["/system_ex/" + Tile]);
+    }
+
+    [Fact]
     public void A_look_that_fails_is_taken_back_and_not_recorded()
     {
         RcoSvgTests.MemoryDeviceFiles files = Console();
