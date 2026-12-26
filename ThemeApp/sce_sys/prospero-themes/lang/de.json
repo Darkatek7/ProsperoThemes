@@ -255,7 +255,7 @@
   "There are no backups, and reading the console’s spare system copy failed: {0}. Nothing was changed.": "Es gibt keine Sicherungen, und das Lesen der Reserve-Systemkopie ist fehlgeschlagen: {0}. Nichts wurde geändert.",
   "There are no backups, and the console’s spare system copy has no originals either. Nothing was changed.": "Es gibt keine Sicherungen, und auch die Reserve-Systemkopie hat keine Originale. Nichts wurde geändert.",
   "{0} stays as it is: no original found.": "{0} bleibt, wie sie ist: kein Original gefunden.",
-  "{0} stay as they are: no original found.": "{0} bleiben, wie sie sind: kein Original gefunden.",
+  "{0} stay as they are: no original found.": "{0} bleiben: kein Original gefunden.",
   "Put every background, icon and sound back to the original": "Hintergründe, Symbole und Klänge zurück auf Original",
   "No original of some app backgrounds: reinstall those apps to get it back": "Einige App-Hintergründe fehlen: Installiere diese Apps neu",
   "No backup of the {0}: looks in the spare system copy": "Sucht in der Reserve-Systemkopie, Sicherung fehlt: {0}",
