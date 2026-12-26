@@ -132,6 +132,7 @@ env_vars=(
     "DOTNET_NOLOGO=1"
     "MSBUILDDISABLENODEREUSE=1"
     "DOTNET_CLI_USE_MSBUILD_SERVER=0"
+    "UseSharedCompilation=false"   # no compiler server left behind; it would keep a lock the caller holds
 )
 cmd=("$pwsh_dir/pwsh" -NoLogo -NonInteractive -File "$script" "${args[@]}")
 

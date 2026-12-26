@@ -683,7 +683,10 @@ public sealed class ThemeApplier
             List<LookLayer> left = all || look is null ? new List<LookLayer>() : Look.Without(look, parts);
             try
             {
-                // Some parts: the theme stays applied with what is left of it, unless the look shows nothing any more.
+                // Some parts: the theme stays applied with what is left of it, unless the look shows nothing any more. When nothing
+                // of it is left but earlier themes still show, the top one of those is the applied one.
+                if (kept is { } gonePack && left.Count > 0 && !left.Exists(l => l.Id == gonePack.Id))
+                    kept = new StatePack(left[^1].Id, left[^1].Name, "");
                 if (all) WriteState("restore-originals", null, plans.Select(p => (p.Device, p.Backup)));
                 else WriteState("restore-parts", look is not null && left.Count == 0 ? null : kept, plans.Select(p => (p.Device, p.Backup)));
             }

@@ -244,4 +244,21 @@ public class ApplyLookTests
         Assert.True(Applier(files, false).Apply(pack).Success);
         Assert.Equal(Zst("a"), files.Files["/system_ex/" + Hub]);
     }
+
+    [Fact]
+    public void When_nothing_of_the_top_theme_is_left_the_one_below_is_the_applied_one()
+    {
+        var files = Console();
+        ThemePack below = Pack("below", [new Item(Hub, "background", null, Zst("below"))]);
+        ThemePack top = Pack("top", [new Item(Music, "sound", null, Encoding.ASCII.GetBytes("RIFF top music"))]);
+        Assert.True(Applier(files, false, new ThemeApplier.Layer(below, "/below", ThemePart.All)).Apply(below).Success);
+        Assert.True(Applier(files, false, new ThemeApplier.Layer(top, "/top", ThemePart.All), keep: true).Apply(top).Success);
+        string State() => AppliedTheme.Read(Encoding.UTF8.GetString(files.Files[AppliedTheme.Path])) ?? "none";
+        Assert.Equal("top", State());
+
+        Assert.True(Applier(files, false).RestoreOriginals(ThemePart.Sounds).Success);
+        Assert.Equal("below", State());
+        Assert.True(Applier(files, false).RestoreOriginals(ThemePart.Background).Success);
+        Assert.Equal("none", State());
+    }
 }
