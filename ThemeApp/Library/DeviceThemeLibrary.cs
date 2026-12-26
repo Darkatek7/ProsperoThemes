@@ -130,7 +130,7 @@ public static class DeviceThemeLibrary
         var applier = new ThemeApplier(Files, HelperDeviceFiles.UnixSeconds) { Stock = stock };
         var import = new OriginalsImport(applier, stock, BundledOriginals);
         var source = new UsbOriginals(folder);
-        foreach (string logical in stock.Paths) import.Take(logical, source);
+        foreach (string logical in stock.Paths.Concat(stock.Tiles)) import.Take(logical, source);
         if (!import.FoundAny) return "No originals of this firmware in " + OriginalsFolder + ".";
         string message = $"{import.Imported} original(s) imported";
         if (import.AlreadyThere > 0) message += $" · {import.AlreadyThere} already there";

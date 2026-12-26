@@ -634,7 +634,8 @@ public sealed class ThemeApplier
 
             var visited = new HashSet<string>(plans.Select(p => p.Logical).Concat(orphans.Select(o => o.Logical)), StringComparer.Ordinal);
             foreach (string logical in notFound ?? [])
-                if (visited.Add(logical) && !NoOriginal.Contains(logical)) NoOriginal.Add(logical);
+                // A tile icon counts even when its backup went back: that backup is no known original either.
+                if ((visited.Add(logical) || Stock.IsTile(logical)) && !NoOriginal.Contains(logical)) NoOriginal.Add(logical);
 
             List<LookLayer> left = all || look is null ? new List<LookLayer>() : Look.Without(look, parts);
             try
@@ -691,7 +692,30 @@ public sealed class ThemeApplier
             if (StockCatalog.IsTexture(logical) && _files.Exists(other) && _files.Hash(other) == live) continue;
             missing.Add(logical);
         }
+        if ((parts & ThemePart.Tiles) != 0)
+            foreach (string logical in Stock.Tiles)
+            {
+                if (!AssetRoots.TryResolve(logical, out string device, out _)) continue;
+                device = OnDevice(_files, logical, device);   // a console without the live copy shows the shipped one (issue 25)
+                string backup = $"{_dataRoot}/{BackupFolder}/{logical}";
+                if (_files.Exists(backup) && Stock.IsOriginal(logical, _files.Hash(backup))) continue;
+                if (!_files.Exists(device) || _files.Length(device) > MaxFileBytes || Stock.IsOriginal(logical, _files.Hash(device))) continue;
+                missing.Add(logical);
+            }
         return missing;
+    }
+
+    /// <summary>
+    /// Takes the firmware's own copy of a tile icon (<see cref="AssetRoots.Shipped"/>) as its backup when that copy is a known
+    /// original. False when a theme changed that one too, and for any other file. Only the backup folder is written.
+    /// </summary>
+    public bool ImportShipped(string logical)
+    {
+        if (!Stock.IsTile(logical) || !AssetRoots.Shipped(logical, out _, out string shipped) || !_files.Exists(shipped)
+            || _files.Length(shipped) > MaxFileBytes || !Stock.IsOriginal(logical, _files.Hash(shipped)))
+            return false;
+        using FileBytes data = _files.ReadFile(shipped);
+        return ImportOriginal(logical, data.Span) is OriginalImport.Imported or OriginalImport.AlreadyThere;
     }
 
     /// <summary>What <see cref="ImportOriginal"/> did with a file.</summary>
@@ -706,10 +730,11 @@ public sealed class ThemeApplier
     /// </summary>
     public OriginalImport ImportOriginal(string logical, ReadOnlySpan<byte> data)
     {
-        if (!Stock.TryStock(logical, out string stock) || !AssetRoots.TryResolve(logical, out _, out _))
+        if (!Stock.TryStock(logical, out _) && !Stock.IsTile(logical) || !AssetRoots.TryResolve(logical, out _, out _))
             return OriginalImport.NotListed;
         long bytes = Stock.StockBytes(logical);
-        if (bytes > 0 && data.Length != bytes || ThemePack.Hash(data) != stock) return OriginalImport.NotStock;
+        string stock = ThemePack.Hash(data);
+        if (bytes > 0 && data.Length != bytes || !Stock.IsOriginal(logical, stock)) return OriginalImport.NotStock;
         string backup = $"{_dataRoot}/{BackupFolder}/{logical}";
         OriginalImport result = OriginalImport.Imported;
         if (_files.Exists(backup))
@@ -1401,11 +1426,17 @@ public sealed class ThemeApplier
                 RefreshFromLive(logical, backup, device, systemUpdate: false);
                 return true;
             }
+            if (Stock.IsTile(logical) && Stock.IsOriginal(logical, liveHash) && !Stock.IsOriginal(logical, originalHash))
+            {
+                // The console shows the original, the backup is another tool's icon: the live file becomes the backup.
+                RefreshFromLive(logical, backup, device, systemUpdate: false);
+                return true;
+            }
             RecordOriginal(logical, originalHash);
             if (liveHash == originalHash) return true;
             // A backup the catalog knows as this firmware's stock file is put back whatever the record says: the record may
             // be older than the backup (one imported with ImportOriginal over a theme's file the app never wrote).
-            bool stockBackup = Stock.TryStock(logical, out string listed) && originalHash == listed;
+            bool stockBackup = Stock.IsOriginal(logical, originalHash);
             if (!stockBackup && IsReplaced(device, liveHash))
             {
                 RefreshFromLive(logical, backup, device);

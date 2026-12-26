@@ -19,17 +19,38 @@ public sealed class StockCatalog
 
     /// <summary>A catalog that knows no file.</summary>
     public static readonly StockCatalog Empty = new(new Dictionary<string, string>(StringComparer.Ordinal),
-        new Dictionary<string, long>(StringComparer.Ordinal), null, 0, [], new Dictionary<string, TextureFacts>(StringComparer.Ordinal));
+        new Dictionary<string, long>(StringComparer.Ordinal), null, 0, [], new Dictionary<string, TextureFacts>(StringComparer.Ordinal),
+        new Dictionary<string, string[]>(StringComparer.Ordinal));
+
+    /// <summary>
+    /// The SHA-256 of the firmware's own tile icons (<see cref="FirmwareReport.TileIcons"/>): the same on every untouched console from
+    /// 10.00 to 14.42 (firmware reports). The Welcome tile has two, the second one seen from 10.00 to 11.60.
+    /// </summary>
+    private static readonly Dictionary<string, string[]> KnownTiles = new(StringComparer.Ordinal)
+    {
+        ["rnps/NPXS40016/appdb/NPXS40053/icon0.png"] = ["2ce159d8e62f88092a176443a67c8dc43a580bdbf04f7b6902d21fb7df4eb03f"],
+        ["rnps/NPXS40016/appdb/NPXS40054/icon0.png"] = ["e4d86985a1f9b0eafa8b6728e84f0c76b06fb5465c9ed4ada1576bc431343d51"],
+        ["rnps/NPXS40016/appdb/NPXS40056/icon0.png"] = ["9f365cbb82331def2877d2d0a938091eedc77c7932cbd477e03d4438e2b5f57a"],
+        ["rnps/NPXS40016/appdb/NPXS40305/icon0.png"] = ["fb3b48ab820fd8345eeb35699f1d441509c840ba18c05d6b2fac790c067de58b"],
+        ["rnps/NPXS40037/appdb/default/icon0.png"] = ["e588e96321fe979ce7c0bdfc3fb8a057403fd104af81a597e4def8b265acb580"],
+        ["rnps/NPXS40047/appdb/default/icon0.png"] = ["83f40783fe87a20026ebf13885c8b8ff6fcf4cc6410eb281019148446fa6710b"],
+        ["rnps/NPXS40063/appdb/default/icon0.png"] =
+            ["f59902e11cfb512fc2934adeb181f58d0edc2dfd732b1c9582f93265e726b342", "2f282c0437868ad20325ad94026ef0b91cd78a5e3b8212bee913ec6874699262"],
+        ["rnps/NPXS40071/appdb/NPXS40139/icon0.png"] = ["c96e519210175afa3c8034198d468df7b3ab52a5ddc4375d61b84523c4a720da"],
+        ["rnps/NPXS40071/appdb/default/icon0.png"] = ["aed2443204cf6740c5bdb7d66d82a3a8ec9d8d7ace76b17ee719e8b0f437b2eb"],
+        ["rnps/NPXS40075/appdb/default/icon0.png"] = ["9c0e9f73e32d03dad0761168a89cccacceff09e655ebdc634e5b6b12bd82d032"],
+    };
 
     private readonly Dictionary<string, string> _stock;
     private readonly Dictionary<string, long> _bytes;
     private readonly List<(int Index, int Length, string Title)> _titled;
 
     private readonly Dictionary<string, TextureFacts> _textures;
+    private readonly Dictionary<string, string[]> _tiles;
 
     private StockCatalog(Dictionary<string, string> stock, Dictionary<string, long> bytes, HashSet<int>? untitled, int icons,
-        List<(int Index, int Length, string Title)> titled, Dictionary<string, TextureFacts> textures) =>
-        (_stock, _bytes, UntitledIcons, IconCount, _titled, _textures) = (stock, bytes, untitled, icons, titled, textures);
+        List<(int Index, int Length, string Title)> titled, Dictionary<string, TextureFacts> textures, Dictionary<string, string[]> tiles) =>
+        (_stock, _bytes, UntitledIcons, IconCount, _titled, _textures, _tiles) = (stock, bytes, untitled, icons, titled, textures, tiles);
 
     /// <summary>Which icons of this firmware's stock icon container have no title, by position; null when the catalog does not say.</summary>
     public IReadOnlySet<int>? UntitledIcons { get; }
@@ -61,6 +82,20 @@ public sealed class StockCatalog
 
     /// <summary>The stock SHA-256 of a logical path, when the catalog lists it.</summary>
     public bool TryStock(string logical, out string sha256) => _stock.TryGetValue(logical, out sha256!);
+
+    /// <summary>
+    /// The tile icons this firmware has (the catalog's <c>tile_icons</c>) whose original is known. They are kept apart from
+    /// <see cref="TryStock"/>: Sony's servers can update the live copies, so an icon that is not known may still be an
+    /// original. One is only ever replaced by a known original, never called a theme's for lack of one.
+    /// </summary>
+    public IEnumerable<string> Tiles => _tiles.Keys.OrderBy(p => p, StringComparer.Ordinal);
+
+    /// <summary>Whether <paramref name="logical"/> is one of <see cref="Tiles"/>.</summary>
+    public bool IsTile(string logical) => _tiles.ContainsKey(logical);
+
+    /// <summary>Whether the file with this hash is a known original of <paramref name="logical"/>: the catalog's, or a tile icon's.</summary>
+    public bool IsOriginal(string logical, string sha256) =>
+        TryStock(logical, out string stock) ? stock == sha256 : _tiles.TryGetValue(logical, out string[]? known) && known.Contains(sha256);
 
     /// <summary>The size of the stock file in bytes, or 0 when the catalog does not say.</summary>
     public long StockBytes(string logical) => _bytes.TryGetValue(logical, out long bytes) ? bytes : 0;
@@ -141,7 +176,16 @@ public sealed class StockCatalog
                 string title = row[2].AsString();
                 if (row.Count == 3 && index >= 0 && length > 0 && title.Length > 0) titled.Add((index, length, title));
             }
-        return stock.Count == 0 ? Empty : new StockCatalog(stock, bytes, untitled, container.GetInt("icons"), titled, textures);
+        // A row can name an original of its own, should a later firmware change an icon.
+        var tiles = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        if (root["tile_icons"] is { Type: JsonType.Array } icons)
+            for (int i = 0; i < icons.Count; i++)
+            {
+                if (icons[i].GetString("path") is not { Length: > 0 } path || !icons[i].GetBool("exists")) continue;
+                string[] known = icons[i].GetString("stock_sha256") is { Length: 64 } own ? [own] : KnownTiles.GetValueOrDefault(path, []);
+                if (known.Length > 0) tiles[path] = known;
+            }
+        return stock.Count == 0 ? Empty : new StockCatalog(stock, bytes, untitled, container.GetInt("icons"), titled, textures, tiles);
     }
 
     /// <summary>
