@@ -411,6 +411,23 @@ carries a theme file, and a theme never carries an avatar.
   a file the backup holds goes back, a file that was not there before is deleted, and an `online.json` the app created
   is removed; an `online.json` the app did not create is left alone.
 
+## Languages
+
+The app speaks the console's language (`sceSystemServiceParamGetInt`), or the one chosen on the System tab's Language row
+(`language` in `settings.json`, written only when it is not Automatic; it changes at once). German, Spanish, French and Brazilian
+Portuguese have a file in `sce_sys/prospero-themes/lang/`; for any other language, and when a file is missing or broken, the app is English.
+
+- The English text in the source is the key: `L.T("Library")`, `L.F("{0} of {1}", i, n)`, `L.P(n, "{0} theme", "{0} themes")`
+  (`Library/Texts.cs`). A new text goes into every language file; `TextsTests` names the ones that are missing or no longer used.
+- `L.N("…")` marks a text that is kept in English and translated where it is drawn (tables, the name of a job). Whatever is stored,
+  compared or sent stays English: settings, `state.json`, the firmware report, theme names. So do the details of a pack's check and of
+  the console's errors.
+- `TextsOnScreenTests` draws the screens in every language and fails on a text that is cut; a dialog has five lines, a toast two.
+
+To add a language: copy a file to `lang/<code>.json` and translate it, add the code to `L.Languages` and `L.CodeOf`, and to the lists in
+`package-release.ps1` and `deploy-shadowmount.py`. A character the fonts lack goes at the end of `CHARS` in `tools/bake-assets.py`
+(run it with `--fonts-only`). Look at it with the PC preview: `-- --screenshots --lang <code>`.
+
 ## PC preview
 
 ```powershell
@@ -448,8 +465,7 @@ an older one without the command, leaves the question as it was. Only OnionHEN c
 
 ## In-app update
 
-The System tab's **App update** row (ten rows now: 44 px high with 4 px gaps, the same 476 px that nine of 48 took, so the
-info panel still fits above the footer) shows what `AppUpdate.State` says: None (X asks the store again and answers with a
+The System tab's **App update** row (eleven rows now: 40 px high with 4 px gaps, so the info panel still fits above the footer) shows what `AppUpdate.State` says: None (X asks the store again and answers with a
 notice), Notice (a later release without a ZIP: "update it where you installed it from"), Ready (the version in the accent
 colour; X opens the "Update Prospero Themes?" question, "Update now" / "Cancel", focus on Update now; busy apps answer "Please
 wait"), Installed (this session replaced the files; "Restart"). The start-up notice says "System, App update installs it" when
@@ -656,6 +672,7 @@ Use PowerShell 7. The SDK's `build-app.ps1` merges native stderr into the pipeli
 | `Program.cs` | The app: a `ProsperoApp` subclass, one screen. |
 | `Library/Preview*.cs`, `Ui/Preview*.cs`, `Library/Mp3Frames.cs`, `Library/ImageHeader.cs` | The preview: its model, the pack's files, the controller and its worker, the visuals. |
 | `../Shared/Bc7.cs` | The BC7 decoder (all eight modes, full and straight to half size) and the DDS header reader the preview decodes home backgrounds with. |
+| `Library/Texts.cs`, `sce_sys/prospero-themes/lang/` | The languages. |
 | `Library/ConsolePreviewAudio.cs` | The preview's sound; the only file that links the audio libraries. |
 | `ThemeApp.csproj` | Application-module project; imports the SDK's `Prospero.App.props/targets`. |
 | `sce_sys/param.json` | Identity and the Game classification. |

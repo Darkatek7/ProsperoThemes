@@ -27,6 +27,9 @@ A theme manager for the PS5 home screen, as a native homebrew app (title ID `PPS
   app offers that (a changed profile picture too); it takes a few seconds and the app stays open. If the home screen does not come back steadily,
   the helper puts the previous files back. Under OnionHEN the app does not restart the home screen; the changes show after
   the next console restart.
+- **Languages:** the app speaks the console's language: English, German, Spanish, French or Brazilian Portuguese, and English
+  on any other. The Language row on the System tab picks one by hand.
+  [How to add one](ThemeApp/README.md#languages).
 
 ## Requirements
 
