@@ -286,19 +286,39 @@ public sealed class ThemeApplier
         _clock = unixSecondsClock ?? throw new ArgumentNullException(nameof(unixSecondsClock));
     }
 
+    /// <summary>One theme of a look for <see cref="ApplyLook"/>: its pack, where it is in the library and the parts of it that show.</summary>
+    public sealed record Layer(ThemePack Pack, string Source, ThemePart Parts);
+
     /// <summary>Replaces every target of <paramref name="pack"/> with its payload.</summary>
-    public ApplyResult Apply(ThemePack pack)
+    public ApplyResult Apply(ThemePack pack) => Apply([new Layer(pack, SourcePath ?? "", Parts)], KeepEarlierThemes)!;
+
+    /// <summary>
+    /// Applies a whole look from the defaults in one pass: the same files as applying its themes one after another with
+    /// <see cref="KeepEarlierThemes"/>, bottom first, but each file is backed up, written and checked once. Where several themes have
+    /// a file, the top one whose file fits this console wins. <see cref="Parts"/>, <see cref="SourcePath"/> and
+    /// <see cref="KeepEarlierThemes"/> are the layers' own. Null, with nothing written, for a look that has to go theme by theme:
+    /// a pack that puts original icons and sounds back, or a whole container under or over single icons.
+    /// </summary>
+    public ApplyResult? ApplyLook(IReadOnlyList<Layer> layers) => Apply(layers, keepEarlier: false);
+
+    private ApplyResult? Apply(IReadOnlyList<Layer> layers, bool keepEarlier)
     {
         // The stock copies of the containers with named icons or sounds, until each is written.
         Dictionary<string, FileBytes>? containers = null;
         try
         {
-            PackReport report = pack.Validate();
-            if (report.HasErrors)
-                return Fail("pack is invalid, nothing was written: " + string.Join("; ", report.Errors.Select(e => e.Message)));
+            foreach (Layer layer in layers)
+            {
+                PackReport report = layer.Pack.Validate();
+                if (report.HasErrors)
+                    return Fail((layers.Count > 1 ? "“" + layer.Pack.Manifest.Name + "”: " : "") + "pack is invalid, nothing was written: "
+                        + string.Join("; ", report.Errors.Select(e => e.Message)));
+            }
 
-            if (!TryPlan(pack.Manifest, out List<Plan> plans, out string planError))
+            if (!TryPlan(layers, out List<Plan> plans, out string planError))
                 return Fail(planError + ". Nothing was written.");
+            if (layers.Count > 1 && !Mergeable(plans))
+                return null;
             Refreshed.Clear();
             NoOriginal.Clear();
             _sharedBackupTiles = _sharedLiveTiles = null;
@@ -309,7 +329,7 @@ public sealed class ThemeApplier
             // against the console's own file, so a target that does not fit is skipped instead of failing halfway.
             try
             {
-                containers = Prepare(pack, plans);
+                containers = Prepare(plans, keepEarlier);
             }
             catch (Exception ex)
             {
@@ -317,7 +337,7 @@ public sealed class ThemeApplier
             }
             if (plans.Count == 0)
                 return Fail($"nothing in this theme fits this console, so nothing was written. Skipped: {string.Join("; ", Skipped)}");
-            if (Unroomy(pack, plans) is { } room)
+            if (Unroomy(plans) is { } room)
                 return Fail(room + ". Nothing was written.");
 
             try
@@ -336,7 +356,7 @@ public sealed class ThemeApplier
             var planned = new HashSet<string>(plans.Select(p => p.Device), StringComparer.Ordinal);
             var reset = new List<string>();
             List<(string Device, string Backup, string Logical)> earlier =
-                KeepEarlierThemes ? [] : BackedUp().Where(b => !planned.Contains(b.Device)).ToList();
+                keepEarlier ? [] : BackedUp().Where(b => !planned.Contains(b.Device)).ToList();
             int resetIndex = 0;
             foreach (var (device, backup, logical) in earlier)
             {
@@ -380,7 +400,7 @@ public sealed class ThemeApplier
                     foreach (Plan plan in file.Where(p => !ThemePack.IsPatchLayer(p.Target.Layer)))
                     {
                         current = plan;
-                        byte[] payload = PayloadFor(pack, plan);
+                        byte[] payload = PayloadFor(plan);
                         byte[] music = MusicAtVolume(plan, payload);
                         WriteVerified(plan.Device, music, Converted(plan) || music != payload ? ThemePack.Hash(music) : plan.Target.Sha256,
                             () => touched.Add(plan));
@@ -403,8 +423,8 @@ public sealed class ThemeApplier
                             continue;   // already in the copy: Prepare wrote them to check the result
                         (int offset, int length, int rate) = _slots[(patch.Device, patch.Target.Layer, patch.Target.Resource!)];
                         byte[] fitted = patch.Target.Layer == ThemePack.VagLayer
-                            ? RcoVag.Fit(SoundAtVolume(pack.Payload(patch.Target)), container.Span.Slice(offset, length), rate)
-                            : RcoSvg.Fit(pack.Payload(patch.Target), length);
+                            ? RcoVag.Fit(SoundAtVolume(patch.Payload), container.Span.Slice(offset, length), rate)
+                            : RcoSvg.Fit(patch.Payload, length);
                         fitted.CopyTo(container.Span[offset..]);
                     }
                     WriteVerified(patches[0].Device, container.Span, ThemePack.Hash(container.Span), () => touched.Add(patches[0]));
@@ -420,7 +440,7 @@ public sealed class ThemeApplier
             var written = plans.Select(p => p.Device).ToList();
             try
             {
-                WriteState("apply", PackOf(pack.Manifest), plans.Select(p => (p.Device, p.Backup)));
+                WriteState("apply", PackOf(layers[^1].Pack.Manifest), plans.Select(p => (p.Device, p.Backup)));
             }
             catch (Exception ex)
             {
@@ -428,8 +448,13 @@ public sealed class ThemeApplier
                     $"Applied and verified {written.Count} target(s), but state.json could not be written: {ex.Message}",
                     written);
             }
-            var layer = new LookLayer(SourcePath ?? "", pack.Manifest.Id, pack.Manifest.Name, Parts & ThemeParts.In(pack.Manifest));
-            WriteLook(Look.Applied(ReadLook(), layer, combine: KeepEarlierThemes));
+            List<LookLayer>? look = keepEarlier ? ReadLook() : null;
+            foreach (Layer layer in layers)
+            {
+                ThemePackManifest shown = layer.Pack.Manifest;
+                look = Look.Applied(look, new LookLayer(layer.Source, shown.Id, shown.Name, layer.Parts & ThemeParts.In(shown)), combine: look is not null);
+            }
+            WriteLook(look!);
 
             string skipped = Skipped.Count == 0 ? "" : $" Skipped: {string.Join("; ", Skipped)}.";
             string defaults = reset.Count == 0 ? "" : $"Put {reset.Count} earlier change(s) back to default. ";
@@ -453,7 +478,7 @@ public sealed class ThemeApplier
     /// whole new file before the old one goes, so this catches what can never fit (a 106 MB icon container on a full
     /// /system_ex) before anything is written; the check before each write (<see cref="EnsureRoom"/>) stays the rule.
     /// </summary>
-    private string? Unroomy(ThemePack pack, List<Plan> plans)
+    private string? Unroomy(List<Plan> plans)
     {
         var freeIn = new Dictionary<string, long>(StringComparer.Ordinal);   // one question per folder
         foreach (IGrouping<string, Plan> file in plans.GroupBy(p => p.Device, StringComparer.Ordinal))
@@ -462,7 +487,7 @@ public sealed class ThemeApplier
             // A container patch, an unpacked background and a DXT1 title background keep the console file's size; other payloads are their own.
             long bytes = Converted(plan) || file.Any(p => ThemePack.IsPatchLayer(p.Target.Layer))
                 ? _files.Length(plan.Device)
-                : pack.Payload(plan.Target).Length;
+                : plan.Payload.Length;
             string folder = ParentOf(plan.Device);
             if (!freeIn.TryGetValue(folder, out long free)) freeIn[folder] = free = _files.FreeBytes(plan.Device);
             // No room for a new file is no problem for a file of the same size on a device that can patch (WriteInPlace).
@@ -487,7 +512,7 @@ public sealed class ThemeApplier
             if (report.HasErrors)
                 return Fail("pack is invalid, nothing was written: " + string.Join("; ", report.Errors.Select(e => e.Message)));
 
-            if (!TryPlan(pack.Manifest, out List<Plan> plans, out string planError))
+            if (!TryPlan([new Layer(pack, SourcePath ?? "", Parts)], out List<Plan> plans, out string planError))
                 return Fail(planError + ". Nothing was written.");
             Refreshed.Clear();
             NoOriginal.Clear();
@@ -906,7 +931,10 @@ public sealed class ThemeApplier
     public PackFit CheckFit(ThemePackManifest manifest)
     {
         var fits = new HashSet<ThemePackTarget>(ReferenceEqualityComparer.Instance);
-        if (TryPlan(manifest, out List<Plan> plans, out _))
+        List<Plan> plans;
+        try { plans = PlanOf(manifest, null, ThemePart.All); }
+        catch (ThemePackException) { plans = []; }
+        if (plans.Count > 0)
         {
             // Each file is asked once (the icons and sounds of a theme share one container); every question is a
             // round trip to the helper. Length is -1 for a file the console does not have.
@@ -1016,12 +1044,12 @@ public sealed class ThemeApplier
     /// Writes only under the data root. Returns the stock copy of each container with named icons or sounds, which
     /// they are patched onto; the caller disposes them.
     /// </summary>
-    private Dictionary<string, FileBytes> Prepare(ThemePack pack, List<Plan> plans)
+    private Dictionary<string, FileBytes> Prepare(List<Plan> plans, bool keepEarlier)
     {
         var containers = new Dictionary<string, FileBytes>(StringComparer.Ordinal);
         try
         {
-            PrepareFiles(pack, plans, containers);
+            PrepareFiles(plans, containers, keepEarlier);
         }
         catch
         {
@@ -1031,7 +1059,7 @@ public sealed class ThemeApplier
         return containers;
     }
 
-    private void PrepareFiles(ThemePack pack, List<Plan> plans, Dictionary<string, FileBytes> containers)
+    private void PrepareFiles(List<Plan> plans, Dictionary<string, FileBytes> containers, bool keepEarlier)
     {
         var drop = new HashSet<Plan>();
         _slots.Clear();
@@ -1057,8 +1085,17 @@ public sealed class ThemeApplier
             try
             {
                 bool patched = false;
-                foreach (Plan plan in file)
+                // Several themes of a look may have this file, or this icon or sound of it: the top one that fits is taken, and those
+                // under it are neither checked nor written.
+                var taken = new HashSet<string>(StringComparer.Ordinal);
+                foreach (Plan plan in file.Reverse())
                 {
+                    string piece = ThemePack.IsPatchLayer(plan.Target.Layer) ? plan.Target.Layer + "#" + plan.Target.Resource : "";
+                    if (taken.Contains(piece))
+                    {
+                        drop.Add(plan);
+                        continue;
+                    }
                     if (plan.Target.Layer == ThemePack.StockLayer)
                     {
                         patched = true;
@@ -1067,7 +1104,7 @@ public sealed class ThemeApplier
                     byte[] payload;
                     try
                     {
-                        payload = PayloadFor(pack, plan);
+                        payload = PayloadFor(plan);
                     }
                     catch (InvalidDataException ex)
                     {
@@ -1103,7 +1140,7 @@ public sealed class ThemeApplier
                     {
                         // A PS4 title's background is DXT1 at 1920x1080: the theme's BC7 picture is converted to it (see PayloadFor).
                         byte[] header = stock.Span[..TitleBackground.HeaderBytes].ToArray();
-                        byte[]? converted = Dxt1For(pack, plan, header, out string refusal);
+                        byte[]? converted = Dxt1For(plan, header, out string refusal);
                         string? problem = converted is null ? refusal
                             : converted.Length != stock.Length ? $"the console's file is {stock.Length} bytes, its header says {converted.Length}"
                             : PayloadCompat.Mismatch(converted, stock.Span, sameSize: true);
@@ -1120,11 +1157,12 @@ public sealed class ThemeApplier
                         Skipped.Add($"{plan.Logical}: {mismatch}");
                         drop.Add(plan);
                     }
+                    if (!drop.Contains(plan)) taken.Add(piece);
                 }
                 if (!patched)
                     continue;
                 // Original icons and sounds start from the stock copy, whatever earlier themes are kept.
-                if (KeepEarlierThemes && !file.Any(p => p.Target.Layer == ThemePack.StockLayer) && IsLastWritten(first.Device, stock.Span))
+                if (keepEarlier && !file.Any(p => p.Target.Layer == ThemePack.StockLayer) && IsLastWritten(first.Device, stock.Span))
                 {
                     // The stock copy is let go before the live one is read: one whole copy at a time.
                     stock.Dispose();
@@ -1136,7 +1174,7 @@ public sealed class ThemeApplier
                     containers[first.Device] = stock;
                     stock = null;
                 }
-                PutBackStock(pack, file, containers[first.Device], drop);
+                PutBackStock(file, containers[first.Device], drop);
             }
             finally
             {
@@ -1152,7 +1190,7 @@ public sealed class ThemeApplier
     /// changed more than icons and sounds, and the copy stays as it was. A copy that is the original already (its backup)
     /// is simply written. With another firmware's bytes, what a theme changed comes back by name (<see cref="RcoStock.PutBackByName"/>).
     /// </summary>
-    private void PutBackStock(ThemePack pack, IEnumerable<Plan> file, FileBytes container, HashSet<Plan> drop)
+    private void PutBackStock(IEnumerable<Plan> file, FileBytes container, HashSet<Plan> drop)
     {
         List<Plan> plans = file.Where(p => p.Target.Layer == ThemePack.StockLayer).ToList();
         if (plans.Count == 0) return;
@@ -1168,13 +1206,13 @@ public sealed class ThemeApplier
         drop.UnionWith(plans.Skip(own is null ? 1 : 0).Where(p => p != own));
         if (own is null)
         {
-            PutBackByName(pack, plans[0], container, drop);
+            PutBackByName(plans[0], container, drop);
             return;
         }
         byte[] before;
         try
         {
-            before = RcoStock.Write(pack.Payload(own.Target), container.Span);
+            before = RcoStock.Write(own.Payload, container.Span);
         }
         catch (ThemePackException ex)
         {
@@ -1192,12 +1230,12 @@ public sealed class ThemeApplier
         drop.Add(own);
     }
 
-    private void PutBackByName(ThemePack pack, Plan plan, FileBytes container, HashSet<Plan> drop)
+    private void PutBackByName(Plan plan, FileBytes container, HashSet<Plan> drop)
     {
         RcoStock.ByName done;
         try
         {
-            done = RcoStock.PutBackByName(pack.Payload(plan.Target), container.Span, Stock.UntitledIcons, Stock.IconCount);
+            done = RcoStock.PutBackByName(plan.Payload, container.Span, Stock.UntitledIcons, Stock.IconCount);
         }
         catch (ThemePackException ex)
         {
@@ -1580,19 +1618,26 @@ public sealed class ThemeApplier
     // Logical is the <root>/<relative> path the backup and the index use; it differs from Target.Path for the
     // all-apps background, which expands to one plan per title, for the system tiles that take the main background,
     // and for a compressed texture this firmware keeps as plain DDS (Unpack: the payload is written decoded).
-    private sealed record Plan(ThemePackTarget Target, string Device, string Backup, string Logical, bool Unpack = false);
+    private sealed record Plan(ThemePackTarget Target, string Device, string Backup, string Logical, bool Unpack = false)
+    {
+        /// <summary>The pack the target is from; null when only the files' places are asked for (<see cref="CheckFit"/>).</summary>
+        public ThemePack? Pack { get; init; }
 
-    // The last decoded payload and its target path: the main background goes to up to 14 files in a row. Only one
+        /// <summary>The target's file as the pack has it.</summary>
+        public byte[] Payload => Pack!.Payload(Target);
+    }
+
+    // The last decoded payload and its hash in the manifest: the main background goes to up to 14 files in a row. Only one
     // is kept, because a decoded background is 8 MB and a theme can carry 16 of them.
-    private (string Path, byte[] Data)? _unpacked;
+    private (string Sha256, byte[] Data)? _unpacked;
 
     // The DXT1 title backgrounds of this apply: the first 128 bytes of the console's file (taken from its backup by Prepare) by
     // device. A device in here gets the theme's BC7 background converted to that file's format, in the check and in the write.
     private readonly Dictionary<string, byte[]> _dxt1Headers = new(StringComparer.Ordinal);
 
-    // The converted backgrounds by target path and console header: every PS4 title has the same header, so one conversion
+    // The converted backgrounds by the payload's hash and the console header: every PS4 title has the same header, so one conversion
     // serves them all. A handful at most (1 MB each); the oldest goes when headers differ more than that.
-    private readonly List<(string Path, byte[] Header, byte[] Data)> _dxt1 = new();
+    private readonly List<(string Sha256, byte[] Header, byte[] Data)> _dxt1 = new();
     private const int Dxt1CacheSize = 4;
 
     /// <summary>How many pictures this applier converted to DXT1 (the cache makes it one per payload and header).</summary>
@@ -1607,28 +1652,28 @@ public sealed class ThemeApplier
     // Whether the file written for this plan is not the pack's payload as it is, and so is hashed instead of taken from the manifest.
     private bool Converted(Plan plan) => plan.Unpack || _dxt1Headers.ContainsKey(plan.Device);
 
-    private byte[] PayloadFor(ThemePack pack, Plan plan)
+    private byte[] PayloadFor(Plan plan)
     {
         if (_dxt1Headers.TryGetValue(plan.Device, out byte[]? header))
-            return Dxt1For(pack, plan, header, out string refusal) ?? throw new InvalidOperationException($"{plan.Logical}: {refusal}");
-        if (!plan.Unpack) return pack.Payload(plan.Target);
-        if (_unpacked is not { } last || last.Path != plan.Target.Path)
-            _unpacked = last = (plan.Target.Path, Zstd.Decompress(pack.Payload(plan.Target)));
+            return Dxt1For(plan, header, out string refusal) ?? throw new InvalidOperationException($"{plan.Logical}: {refusal}");
+        if (!plan.Unpack) return plan.Payload;
+        if (_unpacked is not { } last || last.Sha256 != plan.Target.Sha256)
+            _unpacked = last = (plan.Target.Sha256, Zstd.Decompress(plan.Payload));
         return last.Data;
     }
 
     // The target's BC7 payload as the DXT1 file with this header (TitleBackground.ToDxt1), converted once per apply.
-    private byte[]? Dxt1For(ThemePack pack, Plan plan, byte[] header, out string refusal)
+    private byte[]? Dxt1For(Plan plan, byte[] header, out string refusal)
     {
         refusal = "";
         foreach (var entry in _dxt1)
-            if (entry.Path == plan.Target.Path && entry.Header.AsSpan().SequenceEqual(header))
+            if (entry.Sha256 == plan.Target.Sha256 && entry.Header.AsSpan().SequenceEqual(header))
                 return entry.Data;
-        byte[]? data = TitleBackground.ToDxt1(pack.Payload(plan.Target), header, out refusal);
+        byte[]? data = TitleBackground.ToDxt1(plan.Payload, header, out refusal);
         if (data is null) return null;
         Conversions++;
         if (_dxt1.Count >= Dxt1CacheSize) _dxt1.RemoveAt(0);
-        _dxt1.Add((plan.Target.Path, header, data));
+        _dxt1.Add((plan.Target.Sha256, header, data));
         return data;
     }
 
@@ -1652,20 +1697,43 @@ public sealed class ThemeApplier
     internal static string OnDevice(IDeviceFiles files, string logical, string device) =>
         AssetRoots.Shipped(logical, out string liveApp, out string shipped) && !files.Exists(liveApp) ? shipped : device;
 
-    private bool TryPlan(ThemePackManifest manifest, out List<Plan> plans, out string error)
+    // The files of every layer, bottom first; one a later layer writes too is settled by Prepare. False when there is nothing to write.
+    private bool TryPlan(IReadOnlyList<Layer> layers, out List<Plan> plans, out string error)
     {
-        plans = new List<Plan>();
-        var perApp = new List<Plan>();
         Skipped.Clear();
         _unpacked = null;
         ForgetDxt1();
+        plans = new List<Plan>();
+        try
+        {
+            foreach (Layer layer in layers) plans.AddRange(PlanOf(layer.Pack.Manifest, layer.Pack, layer.Parts));
+        }
+        catch (ThemePackException ex)
+        {
+            error = ex.Message;
+            return false;
+        }
+        error = plans.Count > 0 ? "" : layers.All(l => l.Parts == ThemePart.All) ? "pack has no applicable targets" : "the chosen parts of this theme have no applicable targets";
+        return plans.Count > 0;
+    }
+
+    // Whether the plans of several layers can be written at once: no original icons and sounds to put back (what was patched before
+    // them must go), and no container that one theme has whole and another in pieces.
+    private static bool Mergeable(List<Plan> plans) =>
+        plans.All(p => p.Target.Layer != ThemePack.StockLayer)
+        && plans.GroupBy(p => p.Device, StringComparer.Ordinal).All(f => f.Select(p => ThemePack.IsPatchLayer(p.Target.Layer)).Distinct().Count() == 1);
+
+    private List<Plan> PlanOf(ThemePackManifest manifest, ThemePack? pack, ThemePart parts)
+    {
+        var plans = new List<Plan>();
+        var perApp = new List<Plan>();
         foreach (ThemePackTarget target in manifest.Targets)
         {
             // An unknown layer is skipped, as ThemePack.Validate's warning promises.
             if (!ThemePackManifest.KnownLayers.Contains(target.Layer))
                 continue;
             // A part the user left out is treated as if the pack did not have it.
-            if ((ThemeParts.Of(target) & Parts) == 0)
+            if ((ThemeParts.Of(target) & parts) == 0)
                 continue;
 
             if (target.Path == AssetRoots.AllAppsBackground)
@@ -1694,10 +1762,7 @@ public sealed class ThemeApplier
             }
 
             if (!AssetRoots.TryResolve(target.Path, out string device, out string reason))
-            {
-                error = $"{target.Path}: {reason}";
-                return false;
-            }
+                throw new ThemePackException($"{target.Path}: {reason}");
 
             plans.Add(Locate(target, target.Path, device));
         }
@@ -1723,14 +1788,7 @@ public sealed class ThemeApplier
             plans.Add(app);
         }
 
-        if (plans.Count == 0)
-        {
-            error = Parts == ThemePart.All ? "pack has no applicable targets" : "the chosen parts of this theme have no applicable targets";
-            return false;
-        }
-
-        error = string.Empty;
-        return true;
+        return plans.ConvertAll(p => p with { Pack = pack });
     }
 
     /// <summary>
@@ -1815,6 +1873,12 @@ public sealed class ThemeApplier
     /// </summary>
     private void WriteVerified(string device, ReadOnlySpan<byte> data, string expectedSha256, Action? renamed = null)
     {
+        // The app wrote this very file last time and it is still there (a look applied again, a theme over itself): checking is enough.
+        if (Written().TryGetValue(device, out string? last) && last == expectedSha256 && _files.Hash(device) == expectedSha256)
+        {
+            renamed?.Invoke();
+            return;
+        }
         string tmp = device + ".tmp";
         // A leftover of a write that failed before (issue #13: half an icon container filled /system_ex), then the room
         // for the whole new file next to the old one: the rename frees the old one only once the new one is complete.

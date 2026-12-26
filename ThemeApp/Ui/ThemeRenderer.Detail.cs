@@ -192,9 +192,9 @@ public sealed partial class ThemeRenderer
 
         // The buttons are live (Apply reads "Please wait…" and is dimmed while a job runs), so they are drawn every frame.
         // Preview stays where it is when the label of Apply changes: it sits after the wider of the two.
-        string label = Busy ? "Please wait…" : "Apply theme";
+        string label = Working ? "Please wait…" : "Apply theme";
         if (_detailApplyLabelWidth == 0) _detailApplyLabelWidth = Math.Max(_label.MeasureText("Apply theme"), _label.MeasureText("Please wait…"));
-        int apply = PillButton(s, DetailTextX, DetailPillsY + enter, label, !Busy);
+        int apply = PillButton(s, DetailTextX, DetailPillsY + enter, label, !Working);
         GlassPill(s, DetailTextX + apply + (_detailApplyLabelWidth - _label.MeasureText(label)) + DetailPillGap, DetailPillsY + enter, "Preview", PadButton.Square);
     }
 

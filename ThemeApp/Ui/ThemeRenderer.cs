@@ -45,6 +45,15 @@ public sealed partial class ThemeRenderer : IDisposable
     /// <summary>A short status line from the app. The header no longer draws it (it only shows a spinner while <see cref="Busy"/>); kept so callers need no change.</summary>
     public string Status { get; set; } = "Local library";
     public bool Busy { get; set; }
+
+    /// <summary>
+    /// Only a store list or its pictures load, which step aside for any other job: the spinner turns, but buttons work and a toast
+    /// fades like in an idle app.
+    /// </summary>
+    public bool OnlyLoads { get; set; }
+
+    // A job runs that a press has to wait for.
+    private bool Working => Busy && !OnlyLoads;
     /// <summary>The result of the last import, shown on the USB Import screen. Other outcomes go to <see cref="Notify"/>.</summary>
     public string LibraryStatus { get; set; } = "";
     /// <summary>
