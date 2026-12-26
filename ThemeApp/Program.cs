@@ -181,7 +181,10 @@ internal sealed class ThemeApp : ProsperoApp
         try { if (StockCatalog.PathFor(_firmware) is { } catalog && FileSystem.Exists(catalog)) bundledCatalog = FileSystem.ReadAllText(catalog); }
         catch { /* then the store's, if there is one */ }
         try { (_stock, _catalogSource) = StoreCatalog.Load(StockCatalog.FirmwareName(_firmware), bundledCatalog, AppData.Files); }
-        catch { /* a firmware without a catalog: only the app's own records tell a theme's file from an original */ }
+        catch { /* a firmware without a catalog */ }
+        // Without a catalog the firmware next to this one tell what the originals most likely are; the applier wants proof for each.
+        try { if (_catalogSource == CatalogSource.None) _stock = DeviceThemeLibrary.AssumedCatalog(StockCatalog.FirmwareName(_firmware)); }
+        catch { /* then only the app's own records tell a theme's file from an original */ }
         _renderer.CatalogSource = _catalogSource;
         // A named firmware without any catalog is asked once, the first time System opens, for a firmware report.
         try { _reportAsk = _settings.ReportToAsk(StockCatalog.FirmwareName(_firmware), _catalogSource != CatalogSource.None); }

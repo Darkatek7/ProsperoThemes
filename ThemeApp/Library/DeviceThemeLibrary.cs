@@ -147,6 +147,21 @@ public static class DeviceThemeLibrary
     }
 
     /// <summary>
+    /// The catalog to go by on a firmware without one (<see cref="StockCatalog.Assume"/>), from the bundled catalogs next to it;
+    /// <see cref="StockCatalog.Empty"/> when they cannot be read.
+    /// </summary>
+    public static StockCatalog AssumedCatalog(string? firmware)
+    {
+        if (firmware is null || !FileSystem.TryEnumerateDirectory(StockCatalog.Folder, out var files, out _)) return StockCatalog.Empty;
+        var names = new List<string>();
+        foreach (var file in files)
+            if (file.IsFile && file.Name.EndsWith(".json", StringComparison.Ordinal)) names.Add(file.Name[..^5]);
+        static StockCatalog? Read(string? name) => name is null ? null : StockCatalog.Parse(FileSystem.ReadAllText(StockCatalog.Folder + "/" + name + ".json"));
+        (string? below, string? above) = StockCatalog.Neighbours(firmware, names);
+        return StockCatalog.Assume(Read(below), Read(above));
+    }
+
+    /// <summary>
     /// The icon containers and backgrounds of every firmware the app carries a catalog for (<see cref="StockCatalog.Originals"/>):
     /// what Restore defaults may take from another firmware.
     /// </summary>

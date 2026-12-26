@@ -54,6 +54,54 @@ public sealed class StockCatalog
         List<(int Index, int Length, string Title)> titled, Dictionary<string, TextureFacts> textures, Dictionary<string, string[]> tiles) =>
         (_stock, _bytes, UntitledIcons, IconCount, _titled, _textures, _tiles) = (stock, bytes, untitled, icons, titled, textures, tiles);
 
+    /// <summary>
+    /// Whether this is no measured catalog but what the firmware next to this one have in common (<see cref="Assume"/>). A file that
+    /// matches it is an original; one that does not may still be, so the applier only goes by it once the console has shown the
+    /// same original itself (<see cref="ThemeApplier"/>).
+    /// </summary>
+    public bool Assumed { get; private init; }
+
+    /// <summary>
+    /// What to expect on a firmware nobody measured: the files, and the tile icons, that are the same in the catalog
+    /// <paramref name="below"/> it and in the one <paramref name="above"/> it (either may be null: then the other's). Every file but
+    /// the icon container was the same on all catalogued firmware from 9.60 to 12.70 and again from 13.00 to 14.42, so
+    /// the ones next to them most likely have it too. The icon container differs on each and is left out. <see cref="Empty"/> without any catalog.
+    /// </summary>
+    public static StockCatalog Assume(StockCatalog? below, StockCatalog? above)
+    {
+        if (below is not { Count: > 0 }) below = above;
+        if (above is not { Count: > 0 }) above = below;
+        if (below is not { Count: > 0 } || above is null) return Empty;
+        var stock = below._stock.Where(f => !f.Key.EndsWith(".rco", StringComparison.Ordinal) && above._stock.TryGetValue(f.Key, out string? other) && other == f.Value)
+            .ToDictionary(StringComparer.Ordinal);
+        if (stock.Count == 0) return Empty;
+        return new StockCatalog(stock,
+            below._bytes.Where(f => stock.ContainsKey(f.Key)).ToDictionary(StringComparer.Ordinal), null, 0, [],
+            below._textures.Where(f => stock.ContainsKey(f.Key)).ToDictionary(StringComparer.Ordinal),
+            below._tiles.Where(t => above._tiles.ContainsKey(t.Key)).ToDictionary(StringComparer.Ordinal)) { Assumed = true };
+    }
+
+    /// <summary>
+    /// The names among <paramref name="catalogs"/> (<c>13.60</c>) next to <paramref name="firmware"/>, below and above it; null where
+    /// there is none. A name that is no firmware is passed over.
+    /// </summary>
+    public static (string? Below, string? Above) Neighbours(string firmware, IEnumerable<string> catalogs)
+    {
+        static int Number(string name) =>
+            name.Split('.') is [{ Length: > 0 and <= 3 } major, { Length: 2 } minor] && int.TryParse(major, out int a) && int.TryParse(minor, out int b) ? a * 100 + b : -1;
+        int wanted = Number(firmware);
+        string? below = null, above = null;
+        if (wanted < 0) return (null, null);
+        foreach (string name in catalogs)
+        {
+            int number = Number(name);
+            if (number < 0 || number == wanted) continue;
+            if (number < wanted && (below is null || number > Number(below))) below = name;
+            if (number > wanted && (above is null || number < Number(above))) above = name;
+        }
+        return (below, above);
+    }
+
     /// <summary>Which icons of this firmware's stock icon container have no title, by position; null when the catalog does not say.</summary>
     public IReadOnlySet<int>? UntitledIcons { get; }
 

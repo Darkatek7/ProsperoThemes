@@ -790,6 +790,7 @@ public sealed class ThemeApplier
         }
         if (result == OriginalImport.Imported) WriteBackup(logical, backup, data);
         else RecordOriginal(logical, stock);
+        _proven[logical] = true;
         AddToIndex(logical);
         return result;
     }
@@ -802,7 +803,7 @@ public sealed class ThemeApplier
     /// </summary>
     public OriginalImport ImportOtherFirmware(string logical, ReadOnlySpan<byte> data)
     {
-        if (!logical.EndsWith(".rco", StringComparison.Ordinal) || !Stock.TryStock(logical, out _)
+        if (!logical.EndsWith(".rco", StringComparison.Ordinal) || !TryStock(logical, out _)
             || !AssetRoots.TryResolve(logical, out _, out _))
             return OriginalImport.NotListed;
         byte[] payload;
@@ -831,7 +832,7 @@ public sealed class ThemeApplier
     /// </summary>
     public OriginalImport ImportOtherTexture(string logical, string source, ReadOnlySpan<byte> data)
     {
-        if (!StockCatalog.IsTexture(logical) || !StockCatalog.IsTexture(source) || !Stock.TryStock(logical, out _)
+        if (!StockCatalog.IsTexture(logical) || !StockCatalog.IsTexture(source) || !TryStock(logical, out _)
             || !AssetRoots.TryResolve(logical, out string device, out _) || !_files.Exists(device))
             return OriginalImport.NotListed;
         bool packed = logical.EndsWith(".zst", StringComparison.Ordinal), given = source.EndsWith(".zst", StringComparison.Ordinal);
@@ -867,7 +868,7 @@ public sealed class ThemeApplier
     private bool? PutBackTexture(string device, string logical)
     {
         string path = OtherFirmwarePath(logical);
-        if (!Stock.TryStock(logical, out _) || !_files.Exists(path)) return null;
+        if (!TryStock(logical, out _) || !_files.Exists(path)) return null;
         using FileBytes texture = _files.ReadFile(path);
         string hash = ThemePack.Hash(texture.Span);
         if (KeptHash(path) != hash) return null;
@@ -910,7 +911,7 @@ public sealed class ThemeApplier
         WriteVerified(device, live.Span, hash);
         _putBack = $"{done.Icons} icon(s) and {done.Sounds} sound(s) came back from another firmware's originals"
             + (left > 0 ? $", {left} of a theme could not" : "") + ". ";
-        if (Stock.TryStock(logical, out string stock) && hash == stock)
+        if (TryStock(logical, out string stock) && hash == stock)
         {
             string backup = $"{_dataRoot}/{BackupFolder}/{logical}";
             if (_files.Exists(backup)) Refresh(logical, backup, live.Span, systemUpdate: false);
@@ -1195,7 +1196,7 @@ public sealed class ThemeApplier
         List<Plan> plans = file.Where(p => p.Target.Layer == ThemePack.StockLayer).ToList();
         if (plans.Count == 0) return;
         string logical = plans[0].Logical;
-        bool listed = Stock.TryStock(logical, out string catalog);
+        bool listed = TryStock(logical, out string catalog);
         if (listed && ThemePack.Hash(container.Span) == catalog)
         {
             drop.UnionWith(plans.Skip(1));
@@ -1315,7 +1316,7 @@ public sealed class ThemeApplier
         try
         {
             string stockHash = ThemePack.Hash(stock.Span);
-            bool listed = Stock.TryStock(plan.Logical, out string catalog);
+            bool listed = TryStock(plan.Logical, out string catalog);
             if (listed ? stockHash == catalog : !LooksThemed(plan.Logical, stockHash, () => stock.Span, live: false))
                 RecordOriginal(plan.Logical, stockHash);   // a backup made before the record
             else if (!listed && !NoOriginal.Contains(plan.Logical))
@@ -1363,7 +1364,7 @@ public sealed class ThemeApplier
             if (_files.Hash(shipped) == liveHash) return device;
             return Written().TryGetValue(device, out string? wrote) && wrote != liveHash ? device : shipped;
         }
-        if (Stock.TryStock(logical, out string stock)) return liveHash == stock ? device : null;
+        if (TryStock(logical, out string stock)) return liveHash == stock ? device : null;
         if (TitleCopy(logical, out string copy))
         {
             // The app only changes the file the home screen shows, so the other copy still tells what the original is. It is
@@ -1386,6 +1387,44 @@ public sealed class ThemeApplier
     {
         string liveHash = _files.Hash(device);
         return liveHash != ThemePack.Hash(stock) && !IsReplaced(device, liveHash) && _files.Length(device) == stock.Length;
+    }
+
+    // For a catalog that is only assumed: whether the console has shown that a file's original is the one the catalog says.
+    private readonly Dictionary<string, bool> _proven = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// This firmware's original of a file, when it is known. From a measured catalog it always is. An assumed one
+    /// (<see cref="StockCatalog.Assumed"/>) counts for a file whose backup, live file or recorded original is just that; without such a
+    /// proof the file is one no catalog knows, and is never called a theme's for being different.
+    /// </summary>
+    private bool TryStock(string logical, out string stock)
+    {
+        if (!Stock.TryStock(logical, out stock) || !Stock.Assumed) return stock is not null;
+        if (!_proven.TryGetValue(logical, out bool proven))
+        {
+            string backup = $"{_dataRoot}/{BackupFolder}/{logical}";
+            _proven[logical] = proven = Originals().TryGetValue(logical, out string? recorded) && recorded == stock || HasOriginal(logical, backup)
+                || AssetRoots.TryResolve(logical, out string device, out _) && HasOriginal(logical, device);
+        }
+        return proven;
+    }
+
+    private bool HasOriginal(string logical, string path) =>
+        Stock.TryStock(logical, out string stock) && _files.Length(path) is >= 0 and var size
+        && (Stock.StockBytes(logical) is var bytes && (bytes <= 0 || size == bytes)) && size <= MaxFileBytes && _files.Hash(path) == stock;
+
+    /// <summary>Whether the console's file is known to be a theme's: the one the app wrote, or one that looks it (<see cref="LooksThemed"/>).</summary>
+    public bool ShowsTheme(string logical)
+    {
+        if (!AssetRoots.TryResolve(logical, out string device, out _)) return false;
+        device = OnDevice(_files, logical, device);
+        if (_files.Length(device) is var size && (size < 0 || size > MaxFileBytes)) return false;
+        string live = _files.Hash(device);
+        if (Stock.IsOriginal(logical, live) || Originals().TryGetValue(logical, out string? original) && original == live) return false;
+        if (Written().TryGetValue(device, out string? wrote) && wrote == live) return true;
+        FileBytes? file = null;
+        try { return LooksThemed(logical, live, () => (file ??= _files.ReadFile(device)).Span, live: true); }
+        finally { file?.Dispose(); }
     }
 
     /// <summary>
@@ -1505,7 +1544,7 @@ public sealed class ThemeApplier
                 if (!NoOriginal.Contains(logical)) NoOriginal.Add(logical);
                 return false;
             }
-            if (Stock.TryStock(logical, out string stock) && originalHash != stock)
+            if (TryStock(logical, out string stock) && originalHash != stock)
             {
                 // Not this firmware's original (a backup made from a theme's file): it is never put back. When the live file
                 // is the original, it becomes the backup.
@@ -1555,7 +1594,7 @@ public sealed class ThemeApplier
     /// </summary>
     private bool LooksThemed(string logical, string sha256, Bytes read, bool live)
     {
-        if (Stock.TryStock(logical, out _)) return false;
+        if (TryStock(logical, out _)) return false;
         if (logical.EndsWith(".rco", StringComparison.Ordinal)) return StockLook.UntitledThemeIcons(read()).Count > 0;
         if (!StockLook.ShowsSharedTilePicture(logical)) return false;
         HashSet<string> shared = live ? _sharedLiveTiles ??= SharedTiles(live: true) : _sharedBackupTiles ??= SharedTiles(live: false);
@@ -1833,7 +1872,7 @@ public sealed class ThemeApplier
     }
 
     // Whether this plan's payload is this firmware's own file: writing it puts the original back.
-    private bool IsFirmwaresOwn(Plan plan) => Stock.TryStock(plan.Logical, out string stock) && stock == plan.Target.Sha256;
+    private bool IsFirmwaresOwn(Plan plan) => TryStock(plan.Logical, out string stock) && stock == plan.Target.Sha256;
 
     // The theme's home music at MusicVolume; the payload itself at full volume, for any other file, for the firmware's
     // own music (the original is what was asked for), or when the codec cannot read it (then Skipped says so and the

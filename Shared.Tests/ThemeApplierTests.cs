@@ -1880,6 +1880,105 @@ public class ThemeApplierTests
         Assert.Equal(0, spare.Opened);
     }
 
+    // ---- a firmware without a catalog: what the ones next to it have in common -----------
+
+    // Two catalogs that agree on the first file, differ on the second and both have a container.
+    private static StockCatalog AssumedCatalog(byte[] stock)
+    {
+        static string Json(byte[] first, byte[] second) => $$"""
+            {"assets":[{"path":"{{Path1}}","stock_bytes":{{first.Length}},"stock_sha256":"{{Sha(first)}}"},
+                       {"path":"{{Path2}}","stock_bytes":{{second.Length}},"stock_sha256":"{{Sha(second)}}"}],
+             "icon_container":{"path":"{{Rco}}","stock_bytes":5,"stock_sha256":"{{Sha(first)}}","icons":3} }
+            """;
+        return StockCatalog.Assume(StockCatalog.Parse(Json(stock, Live("older"))), StockCatalog.Parse(Json(stock, Live("newer"))));
+    }
+
+    [Fact]
+    public void An_assumed_catalog_has_what_both_neighbours_agree_on_but_no_container()
+    {
+        StockCatalog assumed = AssumedCatalog(Live("stock"));
+        Assert.True(assumed.Assumed);
+        Assert.Equal([Path1], assumed.Paths);
+        StockCatalog one = CatalogWithSize(Path1, Live("stock"));
+        Assert.Equal(one.Paths, StockCatalog.Assume(null, one).Paths);
+        Assert.Equal(one.Paths, StockCatalog.Assume(one, null).Paths);
+        Assert.Equal(0, StockCatalog.Assume(null, null).Count);
+        Assert.False(StockCatalog.Assume(StockCatalog.Empty, StockCatalog.Empty).Assumed);
+    }
+
+    [Theory]
+    [InlineData("4.50", null, "9.60")]
+    [InlineData("14.20", "14.10", "14.22")]
+    [InlineData("15.00", "14.42", null)]
+    [InlineData("9.60", null, "10.00")]
+    [InlineData("nonsense", null, null)]
+    public void The_neighbours_are_the_catalogs_next_to_a_firmware(string firmware, string? below, string? above) =>
+        Assert.Equal((below, above), StockCatalog.Neighbours(firmware, ["14.42", "9.60", "10.00", "14.10", "14.22", "readme"]));
+
+    [Fact]
+    public void The_bundled_catalogs_say_what_a_firmware_between_them_has()
+    {
+        static StockCatalog Read(string name) => StockCatalog.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "catalog", name + ".json")));
+        Assert.Equal(Read("14.10").Count - 1, StockCatalog.Assume(Read("14.10"), Read("14.22")).Count);   // all but the icon container
+        Assert.Equal(Read("9.60").Count - 1, StockCatalog.Assume(null, Read("9.60")).Count);
+        Assert.NotEmpty(StockCatalog.Assume(null, Read("10.00")).Tiles);
+    }
+
+    [Fact]
+    public void Without_a_catalog_the_spare_copy_brings_back_an_original_other_firmware_share()
+    {
+        byte[] stock = Live("stock");
+        var fake = DeviceWithLive((Dev1, Zst("theme")));
+        var (result, found, applier) = RestoreWithSpare(fake, AssumedCatalog(stock), new FakeSpare((Path1, stock)));
+
+        Assert.True(result.Success, result.Message);
+        Assert.Equal((SpareState.Read, 1), (found.State, found.Found));
+        Assert.Equal(stock, fake.Files[Dev1]);
+        Assert.Empty(applier.NoOriginal);
+    }
+
+    [Fact]
+    public void Without_a_catalog_a_file_that_differs_is_not_called_a_themes()
+    {
+        // It may be this firmware's own. The spare copy has nothing known either: the report is what helps.
+        var fake = DeviceWithLive((Dev1, Live("this firmware's own")));
+        var (result, found, applier) = RestoreWithSpare(fake, AssumedCatalog(Live("stock")), new FakeSpare((Path1, Live("this firmware's own"))));
+        Assert.Equal(SpareState.NoCatalog, found.State);
+        Assert.Contains("firmware report", result.Message);
+        Assert.Empty(applier.NoOriginal);
+        Assert.Equal(Live("this firmware's own"), fake.Files[Dev1]);
+
+        // An apply backs it up and a restore puts it back, as on any firmware nobody knows.
+        Assert.True(new ThemeApplier(fake, () => FixedNow) { Stock = AssumedCatalog(Live("stock")) }.Apply(SingleTargetPack()).Success);
+        Assert.Equal(Live("this firmware's own"), fake.Files[Backup1]);
+        Assert.True(new ThemeApplier(fake, () => FixedNow) { Stock = AssumedCatalog(Live("stock")) }.RestoreOriginals().Success);
+        Assert.Equal(Live("this firmware's own"), fake.Files[Dev1]);
+    }
+
+    [Fact]
+    public void Without_a_catalog_the_app_s_own_file_without_a_backup_is_missing_its_original()
+    {
+        var fake = DeviceWithLive((Dev1, Live("own")));
+        Assert.True(Applier(fake).Apply(SingleTargetPack()).Success);
+        fake.Files.Remove(Backup1);
+        var (_, found, applier) = RestoreWithSpare(fake, AssumedCatalog(Live("stock")), new FakeSpare());
+        Assert.Equal(SpareState.Read, found.State);
+        Assert.Equal([Path1], found.NotFound);
+        Assert.Equal([Path1], applier.NoOriginal);
+    }
+
+    [Fact]
+    public void Once_the_console_shows_the_expected_original_an_assumed_catalog_counts_for_that_file()
+    {
+        // The backup was made from a theme's file, and the console shows the original again: the backup is put right.
+        byte[] stock = Live("stock");
+        var fake = DeviceWithLive((Dev1, stock), (Backup1, Zst("theme")));
+        Index(fake, Path1);
+        Assert.True(new ThemeApplier(fake, () => FixedNow) { Stock = AssumedCatalog(stock) }.RestoreOriginals().Success);
+        Assert.Equal(stock, fake.Files[Dev1]);
+        Assert.Equal(stock, fake.Files[Backup1]);
+    }
+
     [Fact]
     public void The_spare_copys_icon_container_of_another_firmware_puts_the_icons_back()
     {
