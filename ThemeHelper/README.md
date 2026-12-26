@@ -93,6 +93,9 @@ research payload (not part of the public repository), with the same low-level id
 - OnionHEN puts its Toolbox into a new `SceShellUI` about 14 s after a restart. Measured on 13.00 (2026-10-25): in 1 of 3
   tries that failed and the new home screen crashed (`CE-108262-9`); the system recovered by itself. So the app asks
   `HEN` and, under OnionHEN, never sends `RESTARTSHELL` (the client refuses it too).
+- Other payloads that hook a new `SceShellUI` can do the same. On 2026-12-26 (13.00) discord-ng failed to hook it after the second of
+  two restarts (`remote_mmap failed`, `FAIL reinstall` in the kernel log), and that home screen aborted at once (`CE-108262-9`). The next
+  one ran steadily, with every file as written. The app does not detect discord-ng.
 - The process table comes from the raw `__sysctl` syscall, and `kill` and `nanosleep` are raw syscalls too, so v8
   imports nothing new. Every client socket gets `SO_NOSIGPIPE`, because the answer to `RESTARTSHELL` may reach a
   client that went away.
