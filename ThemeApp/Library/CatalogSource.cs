@@ -13,9 +13,9 @@ public static class CatalogSourceText
     /// <summary>What follows the firmware in the System tab's info panel ("13.60 · catalog from the store").</summary>
     public static string Info(CatalogSource source) => source switch
     {
-        CatalogSource.Bundled => "catalog in the app",
-        CatalogSource.Store => "catalog from the store",
-        _ => "no catalog yet",
+        CatalogSource.Bundled => L.T("catalog in the app"),
+        CatalogSource.Store => L.T("catalog from the store"),
+        _ => L.T("no catalog yet"),
     };
 
     /// <summary>
@@ -24,6 +24,6 @@ public static class CatalogSourceText
     /// </summary>
     public static string ReportRow(CatalogSource source, string firmwareName, string usual) =>
         source == CatalogSource.None && firmwareName.Length > 0
-            ? $"No catalog for {firmwareName} yet: a report from this console adds one"
+            ? L.F("No catalog for {0} yet: a report from this console adds one", firmwareName)
             : usual;
 }

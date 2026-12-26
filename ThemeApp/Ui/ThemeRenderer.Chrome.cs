@@ -177,55 +177,56 @@ public sealed partial class ThemeRenderer
         NewsText = "We’re sorry that Restore defaults couldn’t help without a backup for so long. We finally found a way: the app now looks for the "
             + "originals in your console’s own spare system copy. Restart the console once after this update, then use Restore defaults.";
 
-    private const int DialogWidth = 900, DialogPad = 48, DialogRow = 72, DialogGap = 16;
+    internal const int DialogWidth = 900, DialogPad = 48;
+    private const int DialogRow = 72, DialogGap = 16;
     // The ticked parts of the ApplyParts dialog are lower rows, so six of them and the two buttons fit on the screen.
     private const int DialogPartRow = 56, DialogPartGap = 8, DialogCheck = 30;
 
-    private string DialogTitle(DialogKind kind) => kind switch
+    internal string DialogTitle(DialogKind kind) => kind switch
     {
-        DialogKind.Restore or DialogKind.RestoreParts => "Restore defaults?",
-        DialogKind.Reapply => "Apply your theme again?",
-        DialogKind.FirmwareReport => "Firmware report",
-        DialogKind.ReportAsk => "Help support " + _reportFirmware,
-        DialogKind.RestartShell => _shellRestartForAvatar ? "Show the new picture now?" : "Show the new look now?",
-        DialogKind.RestartShellBlocked => _shellRestartForAvatar ? "The new picture shows later" : "The new look shows later",
-        DialogKind.SoundVolume => "Apply your look again?",
-        DialogKind.Remove => "Remove this theme?",
-        DialogKind.CommunityDownload => "Download this theme?",
-        DialogKind.AppUpdate => "Update Prospero Themes?",
-        DialogKind.AvatarApply => "Set as profile picture?",
-        DialogKind.AvatarReset => "Use the console picture?",
-        DialogKind.AvatarRemove => "Remove this avatar?",
-        DialogKind.AvatarDownload => "Get this avatar?",
+        DialogKind.Restore or DialogKind.RestoreParts => L.T("Restore defaults?"),
+        DialogKind.Reapply => L.T("Apply your theme again?"),
+        DialogKind.FirmwareReport => L.T("Firmware report"),
+        DialogKind.ReportAsk => L.F("Help support {0}", _reportFirmware),
+        DialogKind.RestartShell => _shellRestartForAvatar ? L.T("Show the new picture now?") : L.T("Show the new look now?"),
+        DialogKind.RestartShellBlocked => _shellRestartForAvatar ? L.T("The new picture shows later") : L.T("The new look shows later"),
+        DialogKind.SoundVolume => L.T("Apply your look again?"),
+        DialogKind.Remove => L.T("Remove this theme?"),
+        DialogKind.CommunityDownload => L.T("Download this theme?"),
+        DialogKind.AppUpdate => L.T("Update Prospero Themes?"),
+        DialogKind.AvatarApply => L.T("Set as profile picture?"),
+        DialogKind.AvatarReset => L.T("Use the console picture?"),
+        DialogKind.AvatarRemove => L.T("Remove this avatar?"),
+        DialogKind.AvatarDownload => L.T("Get this avatar?"),
         DialogKind.NoOriginal => RestoreLimits.NoticeTitle(_notice),
-        DialogKind.News => NewsTitle,
-        _ => "Apply this theme?",
+        DialogKind.News => L.T(NewsTitle),
+        _ => L.T("Apply this theme?"),
     };
 
-    private string DialogText(DialogKind kind) => kind switch
+    internal string DialogText(DialogKind kind) => kind switch
     {
         DialogKind.Reapply => _reapplyText,
         DialogKind.AppUpdate => _appUpdateText,
-        DialogKind.ReportAsk => $"This app has no measurements for firmware {_reportFirmware} yet. Send a firmware report? It only reads files and lists their names, sizes and checksums; nothing personal.",
-        DialogKind.SoundVolume => "Your theme’s music and sounds are written again at the new volume, with the rest of your look. That takes a minute or two.",
-        DialogKind.RestartShell when _shellRestartForAvatar => "The profile picture changes once the home screen restarts. That takes a few seconds; this app stays open. Later, it changes after the next restart of the console.",
-        DialogKind.RestartShellBlocked when _shellRestartForAvatar => "OnionHEN is running, and restarting the home screen can make it crash. The profile picture changes after the next restart of the console.",
-        DialogKind.RestartShell => "New icons and sounds show once the home screen restarts. That takes a few seconds; this app stays open. Later, they show after the next restart of the console.",
-        DialogKind.RestartShellBlocked => "OnionHEN is running, and restarting the home screen can make it crash. The new icons and sounds show after the next restart of the console.",
-        DialogKind.AvatarApply => "Writes this picture for the user who started the app. The picture it replaces is kept: Console picture puts it back.",
-        DialogKind.AvatarReset => "Puts back the picture this user had before an avatar was set here.",
-        DialogKind.AvatarRemove => "Takes it out of your avatars; the file is kept in /data/prospero-themes/attic. If it is your profile picture, it stays until you choose another one.",
-        DialogKind.AvatarDownload => "Saves it to Your avatars in the Library. Download and set also makes it your profile picture; it shows after the home screen restarts.",
-        DialogKind.FirmwareReport => "Lists the console’s theme files (names, sizes, checksums), the system software and the app version; nothing personal. Save and send also gives it to the store, which answers with a code to post in your GitHub issue.",
+        DialogKind.ReportAsk => L.F("This app has no measurements for firmware {0} yet. Send a firmware report? It only reads files and lists their names, sizes and checksums; nothing personal.", _reportFirmware),
+        DialogKind.SoundVolume => L.T("Your theme’s music and sounds are written again at the new volume, with the rest of your look. That takes a minute or two."),
+        DialogKind.RestartShell when _shellRestartForAvatar => L.T("The profile picture changes once the home screen restarts. That takes a few seconds; this app stays open. Later, it changes after the next restart of the console."),
+        DialogKind.RestartShellBlocked when _shellRestartForAvatar => L.T("OnionHEN is running, and restarting the home screen can make it crash. The profile picture changes after the next restart of the console."),
+        DialogKind.RestartShell => L.T("New icons and sounds show once the home screen restarts. That takes a few seconds; this app stays open. Later, they show after the next restart of the console."),
+        DialogKind.RestartShellBlocked => L.T("OnionHEN is running, and restarting the home screen can make it crash. The new icons and sounds show after the next restart of the console."),
+        DialogKind.AvatarApply => L.T("Writes this picture for the user who started the app. The picture it replaces is kept: Console picture puts it back."),
+        DialogKind.AvatarReset => L.T("Puts back the picture this user had before an avatar was set here."),
+        DialogKind.AvatarRemove => L.T("Takes it out of your avatars; the file is kept in /data/prospero-themes/attic. If it is your profile picture, it stays until you choose another one."),
+        DialogKind.AvatarDownload => L.T("Saves it to Your avatars in the Library. Download and set also makes it your profile picture; it shows after the home screen restarts."),
+        DialogKind.FirmwareReport => L.T("Lists the console’s theme files (names, sizes, checksums), the system software and the app version; nothing personal. Save and send also gives it to the store, which answers with a code to post in your GitHub issue."),
         DialogKind.Restore => RestoreLimits.DialogText(_noOriginalKinds),
         DialogKind.NoOriginal => RestoreLimits.NoticeText(_noticeKinds, _notice),
-        DialogKind.News => NewsText,
-        DialogKind.ApplyScope => "This theme has a background for apps. Choose where it goes: only apps without their own image, or all apps.",
-        DialogKind.Remove => "Takes it out of your library; the file is kept in /data/prospero-themes/attic. If it is applied, it stays on the console until another theme replaces it or you restore the defaults.",
-        DialogKind.CommunityDownload => "Saves it in your library (an update replaces the older version, which goes to the attic folder). Download and apply then asks what to apply, like Details does. Nothing on the console changes until you confirm that.",
-        DialogKind.ApplyParts => "Tick the parts to apply. Icons and sounds change after the next restart.",
+        DialogKind.News => L.T(NewsText),
+        DialogKind.ApplyScope => L.T("This theme has a background for apps. Choose where it goes: only apps without their own image, or all apps."),
+        DialogKind.Remove => L.T("Takes it out of your library; the file is kept in /data/prospero-themes/attic. If it is applied, it stays on the console until another theme replaces it or you restore the defaults."),
+        DialogKind.CommunityDownload => L.T("Saves it in your library (an update replaces the older version, which goes to the attic folder). Download and apply then asks what to apply, like Details does. Nothing on the console changes until you confirm that."),
+        DialogKind.ApplyParts => L.T("Tick the parts to apply. Icons and sounds change after the next restart."),
         DialogKind.RestoreParts => RestoreLimits.PartsDialogText(_noOriginalKinds),
-        _ => "This changes the backgrounds, icons and sounds on this console. Restore defaults on the System tab puts the originals back.",
+        _ => L.T("This changes the backgrounds, icons and sounds on this console. Restore defaults on the System tab puts the originals back."),
     };
 
     // What is on screen under a dialog, as it looks once dimmed. The screen behind a dialog is still, so it is dimmed
@@ -281,7 +282,7 @@ public sealed partial class ThemeRenderer
                 if (!ReferenceEquals(_dialogCard, card))
                 {
                     _dialogCard = card;
-                    _dialogCardLine = "by " + card.Author + " · " + ContentsOf(card);
+                    _dialogCardLine = L.F("by {0}", card.Author) + " · " + ContentsOf(card);
                 }
                 (name, summary) = (card.Name, _dialogCardLine);
             }
@@ -292,7 +293,7 @@ public sealed partial class ThemeRenderer
             if (browser.AvatarIndex >= 0 && browser.AvatarIndex < _avatars.Count)
             {
                 AvatarTile avatar = _avatars[browser.AvatarIndex];
-                if (!ReferenceEquals(_dialogAvatar, avatar)) { _dialogAvatar = avatar; _dialogAvatarLine = "by " + avatar.Author; }
+                if (!ReferenceEquals(_dialogAvatar, avatar)) { _dialogAvatar = avatar; _dialogAvatarLine = L.F("by {0}", avatar.Author); }
                 (name, summary) = (avatar.Name, _dialogAvatarLine);
             }
         }
@@ -301,7 +302,7 @@ public sealed partial class ThemeRenderer
             // The store avatar the question was opened on (the cursor cannot move while it is open).
             if (FocusedStoreAvatar(browser) is { } storeAvatar)
             {
-                if (!ReferenceEquals(_dialogStoreAvatar, storeAvatar)) { _dialogStoreAvatar = storeAvatar; _dialogStoreAvatarLine = "by " + (storeAvatar.Author.Length > 0 ? storeAvatar.Author : "unknown author"); }
+                if (!ReferenceEquals(_dialogStoreAvatar, storeAvatar)) { _dialogStoreAvatar = storeAvatar; _dialogStoreAvatarLine = L.F("by {0}", storeAvatar.Author.Length > 0 ? storeAvatar.Author : L.T("unknown author")); }
                 (name, summary) = (storeAvatar.Name, _dialogStoreAvatarLine);
             }
         }
@@ -319,7 +320,7 @@ public sealed partial class ThemeRenderer
         Paint.StrokeRoundedRect(s, x, y, DialogWidth, height, Theme.RadiusPanel, 1, Theme.PanelStroke);
 
         int tx = x + DialogPad, ty = y + DialogPad;
-        ClipLeft(_screenHeading, s, kind == DialogKind.CommunityDownload && browser.CommunityDialogUpdate ? "Update this theme?" : DialogTitle(kind), tx, ty, White, bodyWidth);
+        ClipLeft(_screenHeading, s, kind == DialogKind.CommunityDownload && browser.CommunityDialogUpdate ? L.T("Update this theme?") : DialogTitle(kind), tx, ty, White, bodyWidth);
         ty += _screenHeading.LineHeight + 16;
         if (named)
         {
@@ -349,7 +350,7 @@ public sealed partial class ThemeRenderer
                 Paint.Line(s, bx + 13f, by + 21.5f, bx + 23.5f, by + 9f, 3.5f, PillInk);
             }
             else Paint.StrokeRoundedRect(s, bx, by, DialogCheck, DialogCheck, 8, 2, Muted);
-            DrawLeft(_label, s, options[i], bx + DialogCheck + 20, ty + (DialogPartRow - _label.LineHeight) / 2, on ? White : Muted);
+            DrawLeft(_label, s, L.T(options[i]), bx + DialogCheck + 20, ty + (DialogPartRow - _label.LineHeight) / 2, on ? White : Muted);
             ty += DialogPartRow + DialogPartGap;
         }
         if (parts.Count > 0) ty += DialogGap;
@@ -363,7 +364,7 @@ public sealed partial class ThemeRenderer
             Paint.FillRoundedRect(s, tx, ty, bodyWidth, DialogRow, Theme.RadiusKey, focus && !off ? White : KeyFill);
             if (focus) Paint.FocusRing(s, tx, ty, bodyWidth, DialogRow, Theme.RadiusKey, Accent);
             Color ink = off ? Muted : focus ? PillInk : cancel ? Muted : destructive ? Theme.Danger : White;
-            DrawMid(_label, s, options[i], tx + bodyWidth / 2, ty + (DialogRow - _label.LineHeight) / 2, ink);
+            DrawMid(_label, s, L.T(options[i]), tx + bodyWidth / 2, ty + (DialogRow - _label.LineHeight) / 2, ink);
             ty += DialogRow + DialogGap;
         }
     }
@@ -388,7 +389,7 @@ public sealed partial class ThemeRenderer
     /// <summary>Vertical centre of the header row: halfway between the top safe line and the rule.</summary>
     private const int HeaderCenterY = (Theme.SafeTop + Theme.HeaderRuleY) / 2;
     private const int TabHeight = 56, TabPadX = 20, TabGap = 8, TabGlyphGap = 16;
-    private static readonly string[] TabNames = ["Library", "Themes", "Avatars", "USB Import", "System"];
+    private static readonly string[] TabNames = [L.N("Library"), L.N("Themes"), L.N("Avatars"), L.N("USB Import"), L.N("System")];
     // Where the tabs sit: even gaps, the group centred on the screen. Measured once, with the font that is wider (the
     // active tab's), so the tabs do not shift when the active one changes.
     private int[]? _tabX, _tabWidth;
@@ -399,11 +400,14 @@ public sealed partial class ThemeRenderer
         _tabX = new int[TabNames.Length];
         _tabWidth = new int[TabNames.Length];
         int total = TabGap * (TabNames.Length - 1);
-        for (int i = 0; i < TabNames.Length; i++) total += _tabWidth[i] = _label.MeasureText(TabNames[i]) + 2 * TabPadX;
+        for (int i = 0; i < TabNames.Length; i++) total += _tabWidth[i] = _label.MeasureText(L.T(TabNames[i])) + 2 * TabPadX;
         int x = _tabsLeft = (Theme.ScreenWidth - total) / 2;
         for (int i = 0; i < TabNames.Length; i++) { _tabX[i] = x; x += _tabWidth[i] + TabGap; }
         _tabsRight = x - TabGap;
     }
+
+    /// <summary>Where L1 begins and R1 ends beside the tabs, once drawn; for the tests.</summary>
+    internal (int Left, int Right) TabBar => (_tabsLeft - TabGlyphGap - ButtonGlyph.Width(PadButton.L1, GlyphSize), _tabsRight + TabGlyphGap + ButtonGlyph.Width(PadButton.R1, GlyphSize));
 
     private void DrawHeader(Surface s, ThemeView view, ThemeView searchOrigin = ThemeView.Community)
     {
@@ -425,7 +429,7 @@ public sealed partial class ThemeRenderer
             bool on = i == active;
             if (on) Paint.Capsule(s, _tabX![i], HeaderCenterY - TabHeight / 2, _tabWidth![i], TabHeight, White.WithAlpha(34));
             AtlasFont font = on ? _label : _body;
-            DrawMid(font, s, TabNames[i], _tabX![i] + _tabWidth![i] / 2, HeaderCenterY - font.LineHeight / 2, on ? White : Muted);
+            DrawMid(font, s, L.T(TabNames[i]), _tabX![i] + _tabWidth![i] / 2, HeaderCenterY - font.LineHeight / 2, on ? White : Muted);
         }
         // L1 and R1 flank the tabs; on the keyboard the tabs do not switch, so the glyphs stay away.
         if (view is not ThemeView.StoreAddress && !searching)
@@ -458,13 +462,13 @@ public sealed partial class ThemeRenderer
     }
 
     private static readonly HintItem[] DialogHintItems =
-        [new(PadButton.DPad, "Select"), new(PadButton.Cross, "OK"), new(PadButton.Circle, "Cancel")];
+        [new(PadButton.DPad, L.N("Select")), new(PadButton.Cross, L.N("OK")), new(PadButton.Circle, L.N("Cancel"))];
 
     /// <summary>The hints while a dialog is open.</summary>
     private HintItem[] DialogHints(ThemeBrowser browser) => DialogHintItems;
 
     /// <summary>Width of one hint (glyph, gap, label) as <see cref="Hint"/> draws it, without the gap after it.</summary>
-    private int HintWidth(HintItem hint) => ButtonGlyph.Width(hint.Button, GlyphSize) + GlyphGap + _small.MeasureText(hint.Label);
+    private int HintWidth(HintItem hint) => ButtonGlyph.Width(hint.Button, GlyphSize) + GlyphGap + _small.MeasureText(L.T(hint.Label));
 
     /// <summary>The width of the footer bar for <paramref name="hints"/> (what <see cref="HintBar"/> takes); for the tests.</summary>
     internal int HintBarWidth(ReadOnlySpan<HintItem> hints)
@@ -484,7 +488,7 @@ public sealed partial class ThemeRenderer
         foreach (HintItem hint in hints) total += HintWidth(hint) + HintGap;
         int x = right - total;
         _hintBarLeft = x;
-        foreach (HintItem hint in hints) x = Hint(s, hint.Button, hint.Label, x, y);
+        foreach (HintItem hint in hints) x = Hint(s, hint.Button, L.T(hint.Label), x, y);
     }
 
     /// <summary>

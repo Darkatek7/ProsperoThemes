@@ -81,14 +81,14 @@ public static class ThemeParts
         return list;
     }
 
-    /// <summary>How the apply question names a part.</summary>
+    /// <summary>How the apply question names a part, in English (a saved look keeps it so); it is translated where it is shown.</summary>
     public static string Label(ThemePart part) => part switch
     {
-        ThemePart.Background => "Background",
-        ThemePart.AppBackgrounds => "App backgrounds",
-        ThemePart.Icons => "System icons",
-        ThemePart.Tiles => "Tile icons",
-        ThemePart.Sounds => "Music and sounds",
-        _ => "Other files",
+        ThemePart.Background => L.N("Background"),
+        ThemePart.AppBackgrounds => L.N("App backgrounds"),
+        ThemePart.Icons => L.N("System icons"),
+        ThemePart.Tiles => L.N("Tile icons"),
+        ThemePart.Sounds => L.N("Music and sounds"),
+        _ => L.N("Other files"),
     };
 }

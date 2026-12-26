@@ -20,7 +20,7 @@ public sealed partial class ThemeRenderer
 
     private string _newerVersion = "", _newerText = "", _appUpdateText = "", _updateRowText = AppUpdate.RowText(AppUpdate.State.None, "", "");
     private AppUpdate.State _updateState;
-    private string _reportCode = "", _reportValue = "Save";
+    private string _reportCode = "", _reportValue = L.T("Save");
 
     /// <summary>
     /// The code the store answered for the firmware report sent in this session; the Firmware report row shows it in
@@ -29,7 +29,7 @@ public sealed partial class ThemeRenderer
     public string ReportCode
     {
         get => _reportCode;
-        set { _reportCode = value; _reportValue = value.Length > 0 ? "Code " + value : "Save"; }
+        set { _reportCode = value; _reportValue = value.Length > 0 ? L.F("Code {0}", value) : L.T("Save"); }
     }
 
     /// <summary>
@@ -48,7 +48,7 @@ public sealed partial class ThemeRenderer
         set
         {
             _newerVersion = value;
-            _newerText = value.Length > 0 ? " · " + value + " available" : "";
+            _newerText = value.Length > 0 ? " · " + L.F("{0} available", value) : "";
             _updateRowText = AppUpdate.RowText(_updateState, value, AppVersion);
         }
     }
@@ -103,21 +103,23 @@ public sealed partial class ThemeRenderer
 
     // ---- Footer hints -----------------------------------------------------------------------------------------------
 
-    private static readonly HintItem[] SystemChangeHints = [new(PadButton.Cross, "Change"), new(PadButton.Circle, "Back")];
-    private static readonly HintItem[] SystemChooseHints = [new(PadButton.Cross, "Choose"), new(PadButton.Circle, "Back")];
+    private static readonly HintItem[] SystemChangeHints = [new(PadButton.Cross, L.N("Change")), new(PadButton.Circle, L.N("Back"))];
+    private static readonly HintItem[] SystemChooseHints = [new(PadButton.Cross, L.N("Choose")), new(PadButton.Circle, L.N("Back"))];
     private static readonly HintItem[] SystemVolumeHints =
-        [new(PadButton.DPad, "Change"), new(PadButton.Cross, "Apply now"), new(PadButton.Circle, "Back")];
+        [new(PadButton.DPad, L.N("Change")), new(PadButton.Cross, L.N("Apply now")), new(PadButton.Circle, L.N("Back"))];
+    private static readonly HintItem[] SystemLanguageHints = [new(PadButton.DPad, L.N("Change")), new(PadButton.Circle, L.N("Back"))];
     // The button on the screen already says "Import from USB", so the footer only adds the way out.
-    private static readonly HintItem[] ImportHintItems = [new(PadButton.Circle, "Library")];
+    private static readonly HintItem[] ImportHintItems = [new(PadButton.Circle, L.N("Library"))];
     private static readonly HintItem[] StoreAddressHintItems =
-        [new(PadButton.Cross, "Type"), new(PadButton.Square, "Delete"), new(PadButton.Circle, "Cancel"), new(PadButton.Options, "Save")];
+        [new(PadButton.Cross, L.N("Type")), new(PadButton.Square, L.N("Delete")), new(PadButton.Circle, L.N("Cancel")), new(PadButton.Options, L.N("Save"))];
     private static readonly HintItem[] SearchHintItems =
-        [new(PadButton.Cross, "Type"), new(PadButton.Square, "Delete"), new(PadButton.Circle, "Cancel"), new(PadButton.Options, "Search")];
+        [new(PadButton.Cross, L.N("Type")), new(PadButton.Square, L.N("Delete")), new(PadButton.Circle, L.N("Cancel")), new(PadButton.Options, L.N("Search"))];
 
     /// <summary>The footer hints of the System list: a row that holds a value says "Change", the others "Choose".</summary>
     private HintItem[] SystemHints(ThemeBrowser browser) => (SystemRow)browser.SystemSelected switch
     {
         SystemRow.SoundVolume or SystemRow.MusicVolume => SystemVolumeHints,
+        SystemRow.Language => SystemLanguageHints,
         SystemRow.Backgrounds or SystemRow.EarlierThemes or SystemRow.Sounds or SystemRow.AiThemes or SystemRow.StoreAddress => SystemChangeHints,
         _ => SystemChooseHints,
     };
@@ -134,9 +136,9 @@ public sealed partial class ThemeRenderer
     private const int ImportBadge = 40, ImportStepGap = 24, ImportStatusLines = 2;
     private static readonly string[] ImportSteps =
     [
-        "Put .p5theme, .zip, .tar or .p5avatar files on your USB drive.",
-        "Use the main folder or a folder named prospero-themes.",
-        "Plug in the drive and start the import.",
+        L.N("Put .p5theme, .zip, .tar or .p5avatar files on your USB drive."),
+        L.N("Use the main folder or a folder named prospero-themes."),
+        L.N("Plug in the drive and start the import."),
     ];
     private static readonly string[] ImportDigits = ["1", "2", "3"];
     // The last result, wrapped once per message (it changes only when an import or a scan finishes).
@@ -166,9 +168,9 @@ public sealed partial class ThemeRenderer
 
         int left = x + ImportCardPad, inner = cardWidth - 2 * ImportCardPad;
         int top = y + 48;
-        ClipLeft(_screenHeading, s, "Import from USB", left - SysHeadingOptical, top, White, inner);
+        ClipLeft(_screenHeading, s, L.T("Import from USB"), left - SysHeadingOptical, top, White, inner);
         top += _screenHeading.LineHeight + 8;
-        ClipLeft(_body, s, "Copy themes, avatars and originals from a USB drive.", left, top, Muted, inner);
+        ClipLeft(_body, s, L.T("Copy themes, avatars and originals from a USB drive."), left, top, Muted, inner);
         top += _body.LineHeight + 32;
 
         // The digit and the step text share a baseline that runs through the middle of the badge.
@@ -177,14 +179,14 @@ public sealed partial class ThemeRenderer
         {
             Paint.FillCircle(s, left + ImportBadge / 2f, top + ImportBadge / 2f, ImportBadge / 2f, Accent);
             DrawMid(_label, s, ImportDigits[i], left + ImportBadge / 2, top + ImportBadge / 2 + 10 - Ascent(_label), PillInk);
-            ClipLeft(_body, s, ImportSteps[i], left + ImportBadge + 24, top + textTop, White, inner - ImportBadge - 24);
+            ClipLeft(_body, s, L.T(ImportSteps[i]), left + ImportBadge + 24, top + textTop, White, inner - ImportBadge - 24);
             top += ImportBadge + ImportStepGap;
         }
 
         top += 32 - ImportStepGap;
         Paint.FillRect(s, left, top, inner, 1, Theme.PanelStroke);
         top += 1 + 32;
-        PillButton(s, left, top, Busy ? "Importing…" : "Import from USB", !Busy);
+        PillButton(s, left, top, Busy ? L.T("Importing…") : L.T("Import from USB"), !Busy);
         top += 64 + 24;
 
         if (!ReferenceEquals(_importStatusFor, LibraryStatus))
@@ -200,27 +202,29 @@ public sealed partial class ThemeRenderer
 
     // ---- System -----------------------------------------------------------------------------------------------------
 
-    private static readonly string[] SystemLabels = ["App backgrounds", "Earlier themes", "Music and sounds", "Sound volume", "Music volume", "AI themes", "Store address", "Firmware report", "App update", "Restore defaults"];
+    internal static readonly string[] SystemLabels = [L.N("App backgrounds"), L.N("Earlier themes"), L.N("Music and sounds"), L.N("Sound volume"), L.N("Music volume"), L.N("AI themes"), L.N("Store address"), L.N("Language"), L.N("Firmware report"), L.N("App update"), L.N("Restore defaults")];
     private static readonly string[] SystemDescriptions =
     [
-        "Which apps show a theme’s background image",
-        "Whether a new theme keeps what earlier themes changed",
-        "Whether themes may change the music and sounds",
-        "How loud a theme’s system sounds play",
-        "How loud a theme’s home music plays",
-        "Whether the Themes tab lists themes with AI pictures",
-        "Where the Themes and Avatars tabs load from",
-        "Save or send a list of the console’s theme files",
+        L.N("Which apps show a theme’s background image"),
+        L.N("Whether a new theme keeps what earlier themes changed"),
+        L.N("Whether themes may change the music and sounds"),
+        L.N("How loud a theme’s system sounds play"),
+        L.N("How loud a theme’s home music plays"),
+        L.N("Whether the Themes tab lists themes with AI pictures"),
+        L.N("Where the Themes and Avatars tabs load from"),
+        L.N("The language of this app"),
+        L.N("Save or send a list of the console’s theme files"),
         "",   // App update: _updateRowText, which follows what the store announced
         "",   // Restore defaults: _restoreRowText, which says what cannot come back on this console (RestoreLimits)
     ];
 
-    // Ten rows of 44 with 4 between them take the 476 px that nine of 48 with 6 did, so the two-line info panel still fits above the footer.
-    internal const int SysRowsTop = SysBodyTop, SysRowH = 44, SysRowGap = 4;
-    private const int SysRowPad = 32, SysLabelWidth = 288;
+    // Eleven rows of 40 with 4 between them take 480 px, so the two-line info panel still fits above the footer.
+    internal const int SysRowsTop = SysBodyTop, SysRowH = 40, SysRowGap = 4;
+    private const int SysRowPad = 32;
+    internal const int SysLabelWidth = 304;
     // Equal rows, then the info panel below them.
-    private const int SysInfoTop = SysRowsTop + ThemeBrowser.SystemRowCount * SysRowH + (ThemeBrowser.SystemRowCount - 1) * SysRowGap + 24, SysInfoPad = 28, SysInfoPitch = 40, SysInfoLabelWidth = 176;
-    private const int SysSegmentHeight = 38, SysSegmentInset = 4, SysSegmentPad = 20, SysUrlMaxWidth = 640;
+    private const int SysInfoTop = SysRowsTop + ThemeBrowser.SystemRowCount * SysRowH + (ThemeBrowser.SystemRowCount - 1) * SysRowGap + 20, SysInfoPad = 28, SysInfoPitch = 40, SysInfoLabelWidth = 176;
+    private const int SysSegmentHeight = 34, SysSegmentInset = 4, SysSegmentPad = 20, SysUrlMaxWidth = 640;
     // A focused row is lighter than the glass of the others; its text steps up a little with it.
     internal static readonly Color SysRowFocusFill = Color.FromRgb(46, 62, 84);
     private static readonly Color SysFocusText = Color.FromRgb(196, 208, 226);
@@ -242,7 +246,7 @@ public sealed partial class ThemeRenderer
     /// <summary>The home music volume in percent (<see cref="AppSettings.MusicVolume"/>), shown on its System row.</summary>
     public int MusicVolume { get; set; } = AppSettings.DefaultMusicVolume;
     // Texts of the info panel, rebuilt only when what they show changes.
-    private string _sysCountText = "", _sysFirmwareText = "", _sysReportText = SystemDescriptions[(int)SystemRow.FirmwareReport];
+    private string _sysCountText = "", _sysFirmwareText = "", _sysReportText = "";
     private int _sysCountFor = -1;
     private string? _sysFirmwareFor;
     private CatalogSource _sysCatalogFor;
@@ -252,17 +256,17 @@ public sealed partial class ThemeRenderer
 
     private void DrawSystem(Surface s, ThemeBrowser browser, int count, int enter)
     {
-        DrawSysHeading(s, "PROSPERO THEMES", "System", enter);
+        DrawSysHeading(s, "PROSPERO THEMES", L.T("System"), enter);
 
         if (_sysSegmentOwnWidth == 0)
         {
-            _sysSegmentOwnWidth = _small.MeasureText(SysSegmentOwn) + 2 * SysSegmentPad;
-            _sysSegmentAllWidth = _small.MeasureText(SysSegmentAll) + 2 * SysSegmentPad;
-            _sysSegmentKeepWidth = _small.MeasureText(SysSegmentKeep) + 2 * SysSegmentPad;
-            _sysSegmentReplaceWidth = _small.MeasureText(SysSegmentReplace) + 2 * SysSegmentPad;
+            _sysSegmentOwnWidth = _small.MeasureText(L.T(SysSegmentOwn)) + 2 * SysSegmentPad;
+            _sysSegmentAllWidth = _small.MeasureText(L.T(SysSegmentAll)) + 2 * SysSegmentPad;
+            _sysSegmentKeepWidth = _small.MeasureText(L.T(SysSegmentKeep)) + 2 * SysSegmentPad;
+            _sysSegmentReplaceWidth = _small.MeasureText(L.T(SysSegmentReplace)) + 2 * SysSegmentPad;
             // On and Off are as wide as each other, so the thumb does not change size.
-            _sysSegmentOnWidth = _sysSegmentOffWidth = Math.Max(_small.MeasureText(SysSegmentOn), _small.MeasureText(SysSegmentOff)) + 2 * SysSegmentPad + 16;
-            _sysSegmentShowWidth = Math.Max(_small.MeasureText(SysSegmentShow), _small.MeasureText(SysSegmentHide)) + 2 * SysSegmentPad;
+            _sysSegmentOnWidth = _sysSegmentOffWidth = Math.Max(_small.MeasureText(L.T(SysSegmentOn)), _small.MeasureText(L.T(SysSegmentOff))) + 2 * SysSegmentPad + 16;
+            _sysSegmentShowWidth = Math.Max(_small.MeasureText(L.T(SysSegmentShow)), _small.MeasureText(L.T(SysSegmentHide))) + 2 * SysSegmentPad;
             foreach (string label in SysVolumeLabels) _sysVolumeWidth = Math.Max(_sysVolumeWidth, _small.MeasureText(label) + 2 * SysSegmentPad);
         }
 
@@ -279,23 +283,23 @@ public sealed partial class ThemeRenderer
             bool restore = i == (int)SystemRow.Restore;
             Color text = focus ? SysFocusText : Muted;
             int textY = y + (SysRowH - _label.LineHeight) / 2;
-            DrawLeft(_label, s, SystemLabels[i], Theme.SafeX + SysRowPad, textY, restore ? Theme.Danger : White);
+            DrawLeft(_label, s, L.T(SystemLabels[i]), Theme.SafeX + SysRowPad, textY, restore ? Theme.Danger : White);
 
             // The affordance at the right edge; it also says how much room the description has.
             int descriptionRight = right;
             switch ((SystemRow)i)
             {
                 case SystemRow.Backgrounds:
-                    descriptionRight = DrawSysSegments(s, right, y, SysSegmentOwn, _sysSegmentOwnWidth,
-                        SysSegmentAll, _sysSegmentAllWidth, AllAppsBackgrounds) - 24;
+                    descriptionRight = DrawSysSegments(s, right, y, L.T(SysSegmentOwn), _sysSegmentOwnWidth,
+                        L.T(SysSegmentAll), _sysSegmentAllWidth, AllAppsBackgrounds) - 24;
                     break;
                 case SystemRow.EarlierThemes:
-                    descriptionRight = DrawSysSegments(s, right, y, SysSegmentKeep, _sysSegmentKeepWidth,
-                        SysSegmentReplace, _sysSegmentReplaceWidth, ReplaceEarlierThemes) - 24;
+                    descriptionRight = DrawSysSegments(s, right, y, L.T(SysSegmentKeep), _sysSegmentKeepWidth,
+                        L.T(SysSegmentReplace), _sysSegmentReplaceWidth, ReplaceEarlierThemes) - 24;
                     break;
                 case SystemRow.Sounds:
-                    descriptionRight = DrawSysSegments(s, right, y, SysSegmentOn, _sysSegmentOnWidth,
-                        SysSegmentOff, _sysSegmentOffWidth, !Sounds) - 24;
+                    descriptionRight = DrawSysSegments(s, right, y, L.T(SysSegmentOn), _sysSegmentOnWidth,
+                        L.T(SysSegmentOff), _sysSegmentOffWidth, !Sounds) - 24;
                     break;
                 case SystemRow.SoundVolume:
                     descriptionRight = DrawSysSteps(s, right, y, SysVolumeLabels, _sysVolumeWidth,
@@ -306,11 +310,14 @@ public sealed partial class ThemeRenderer
                         Array.IndexOf(AppSettings.SoundVolumes, MusicVolume)) - 24;
                     break;
                 case SystemRow.AiThemes:
-                    descriptionRight = DrawSysSegments(s, right, y, SysSegmentShow, _sysSegmentShowWidth,
-                        SysSegmentHide, _sysSegmentShowWidth, browser.CommunityHideAi) - 24;
+                    descriptionRight = DrawSysSegments(s, right, y, L.T(SysSegmentShow), _sysSegmentShowWidth,
+                        L.T(SysSegmentHide), _sysSegmentShowWidth, browser.CommunityHideAi) - 24;
                     break;
                 case SystemRow.StoreAddress:
                     descriptionRight = DrawSysUrl(s, browser.StoreUrl, right, y, textY, focus) - 24;
+                    break;
+                case SystemRow.Language:
+                    descriptionRight = DrawSysChoice(s, right, y, textY, focus) - 24;
                     break;
                 case SystemRow.FirmwareReport:
                     int chevron = DrawSysChevron(s, right, y + SysRowH / 2, focus ? White : Muted);
@@ -320,7 +327,7 @@ public sealed partial class ThemeRenderer
                 case SystemRow.AppUpdate:
                     // The version on offer in the accent colour, or "Restart" once it is installed; a chevron when X only looks.
                     int updateChevron = DrawSysChevron(s, right, y + SysRowH / 2, focus ? White : Muted);
-                    string updateValue = _updateState switch { AppUpdate.State.Ready => _newerVersion, AppUpdate.State.Installed => "Restart", _ => "" };
+                    string updateValue = _updateState switch { AppUpdate.State.Ready => _newerVersion, AppUpdate.State.Installed => L.T("Restart"), _ => "" };
                     DrawRight(_label, s, updateValue, updateChevron - 12, textY, _updateState == AppUpdate.State.Installed ? Theme.Success : Accent);
                     descriptionRight = updateValue.Length == 0 ? updateChevron - 12 : updateChevron - 12 - _label.MeasureText(updateValue) - 24;
                     break;
@@ -329,7 +336,7 @@ public sealed partial class ThemeRenderer
                     break;
             }
             int descriptionX = Theme.SafeX + SysRowPad + SysLabelWidth;
-            string description = (SystemRow)i switch { SystemRow.AppUpdate => _updateRowText, SystemRow.FirmwareReport => _sysReportText, SystemRow.Restore => _restoreRowText, _ => SystemDescriptions[i] };
+            string description = (SystemRow)i switch { SystemRow.AppUpdate => _updateRowText, SystemRow.FirmwareReport => _sysReportText, SystemRow.Restore => _restoreRowText, _ => L.T(SystemDescriptions[i]) };
             ClipLeft(_body, s, description, descriptionX, textY, text, descriptionRight - descriptionX);
         }
         if (browser.SystemSelected is >= 0 and < ThemeBrowser.SystemRowCount)
@@ -376,7 +383,7 @@ public sealed partial class ThemeRenderer
     {
         int chevron = DrawSysChevron(s, right, rowY + SysRowH / 2, focus ? White : Muted);
         bool set = url.Length > 0;
-        string shown = set ? url : "Not set";
+        string shown = set ? url : L.T("Not set");
         if (!ReferenceEquals(_sysUrlFor, shown))
         {
             _sysUrlFor = shown;
@@ -387,15 +394,38 @@ public sealed partial class ThemeRenderer
         return x;
     }
 
-    // A small right-pointing chevron whose tip is at <right>; returns its left edge.
-    private static int DrawSysChevron(Surface s, int right, int centerY, Color color)
+    // A small right-pointing chevron whose tip is at <right> (or its back, when it points left); returns its left edge.
+    private static int DrawSysChevron(Surface s, int right, int centerY, Color color, bool left = false)
     {
         const float half = 8f, depth = 7f, thickness = 2.5f;
-        float tip = right - thickness / 2f;
-        Paint.Line(s, tip - depth, centerY - half, tip, centerY, thickness, color);
-        Paint.Line(s, tip, centerY, tip - depth, centerY + half, thickness, color);
+        float tip = right - thickness / 2f, back = tip - depth;
+        if (left) (tip, back) = (back, tip);
+        Paint.Line(s, back, centerY - half, tip, centerY, thickness, color);
+        Paint.Line(s, tip, centerY, back, centerY + half, thickness, color);
         return right - (int)depth - 3;
     }
+
+    // The language: its name between two chevrons (Left and Right step through them). "Automatic" also says which one that is.
+    // The text is centred in the width of the widest one, so the chevrons stay in place. Returns the left edge.
+    private int DrawSysChoice(Surface s, int right, int rowY, int textY, bool focus)
+    {
+        if (_sysLanguageWidth == 0)
+        {
+            _sysAutomatic = L.T("Automatic") + " · " + L.Languages[L.IndexOf(L.Code)].Name;
+            _sysLanguageWidth = _label.MeasureText(_sysAutomatic);
+            foreach (var (_, name) in L.Languages) _sysLanguageWidth = Math.Max(_sysLanguageWidth, _label.MeasureText(name));
+        }
+        string shown = LanguageChoice < 0 ? _sysAutomatic : L.Languages[LanguageChoice].Name;
+        Color ink = focus ? White : Muted;
+        int chevron = DrawSysChevron(s, right, rowY + SysRowH / 2, ink);
+        DrawMid(_label, s, shown, chevron - 16 - _sysLanguageWidth / 2, textY, Accent);
+        return DrawSysChevron(s, chevron - 32 - _sysLanguageWidth, rowY + SysRowH / 2, ink, left: true);
+    }
+    private int _sysLanguageWidth;
+    private string _sysAutomatic = "";
+
+    /// <summary>The language setting: an index into <see cref="L.Languages"/>, or -1 for the console's own.</summary>
+    public int LanguageChoice { get; set; } = -1;
 
     // Library count, the app's version, firmware and storage, as caption rows in two columns of one glass panel.
     private void DrawSysInfo(Surface s, int count, int enter)
@@ -406,12 +436,12 @@ public sealed partial class ThemeRenderer
         SysGlass(s, Theme.SafeX, y, Theme.ContentWidth, 2 * SysInfoPad + 2 * SysInfoPitch - 8);
         int leftX = Theme.SafeX + SysRowPad, rightX = Theme.ScreenWidth / 2;
         int rowY = y + SysInfoPad;
-        SysInfoRow(s, "Library", _sysCountText, leftX, rowY, rightX - leftX - SysInfoLabelWidth - 32);
+        SysInfoRow(s, L.T("Library"), _sysCountText, leftX, rowY, rightX - leftX - SysInfoLabelWidth - 32);
         // The version row is only there when the app could read its version.
         if (AppVersion.Length > 0)
         {
             int width = rightX - leftX - SysInfoLabelWidth - 32;
-            SysInfoRow(s, "App version", AppVersion, leftX, rowY + SysInfoPitch, width);
+            SysInfoRow(s, L.T("App version"), AppVersion, leftX, rowY + SysInfoPitch, width);
             // "01.000.021 · 01.000.022 available", the newer one in the accent colour.
             if (_newerText.Length > 0)
             {
@@ -420,8 +450,8 @@ public sealed partial class ThemeRenderer
             }
         }
         int valueWidth = Theme.ContentRight - SysRowPad - rightX - SysInfoLabelWidth;
-        SysInfoRow(s, "Firmware", _sysFirmwareText, rightX, rowY, valueWidth);
-        SysInfoRow(s, "Storage", "/data/prospero-themes/library", rightX, rowY + SysInfoPitch, valueWidth);
+        SysInfoRow(s, L.T("Firmware"), _sysFirmwareText, rightX, rowY, valueWidth);
+        SysInfoRow(s, L.T("Storage"), "/data/prospero-themes/library", rightX, rowY + SysInfoPitch, valueWidth);
     }
 
     // The firmware and its catalog ("13.60 · catalog from the store") and the Firmware report row's text, made again only when either changes.
@@ -434,7 +464,7 @@ public sealed partial class ThemeRenderer
         string name = FirmwareLabel(Firmware);
         bool named = Firmware.Length > 0 && name != Firmware;
         _sysFirmwareText = named ? name + "  ·  " + CatalogSourceText.Info(CatalogSource) : name;
-        _sysReportText = CatalogSourceText.ReportRow(CatalogSource, named ? name : "", SystemDescriptions[(int)SystemRow.FirmwareReport]);
+        _sysReportText = CatalogSourceText.ReportRow(CatalogSource, named ? name : "", L.T(SystemDescriptions[(int)SystemRow.FirmwareReport]));
     }
 
     private void SysInfoRow(Surface s, string label, string value, int x, int y, int valueWidth)
@@ -465,10 +495,10 @@ public sealed partial class ThemeRenderer
         // The cover behind the screen is already calmed (see Backdrop), so the keys read the same on any theme.
         bool search = editor.IsSearch;
         // The search keyboard says what it searches: the store's themes, the store's avatars, or the library.
-        (string eyebrow, string title, string hint) = !search ? ("COMMUNITY STORE", "Store address", "")
-            : searchOrigin == ThemeView.Avatars ? ("COMMUNITY AVATARS", "Search avatars", "Options searches. Search for nothing to see every avatar again.")
-            : searchOrigin == ThemeView.Library ? ("YOUR LIBRARY", "Search your library", "Options searches. Search for nothing to see every theme again. Nothing is sent to the store.")
-            : ("COMMUNITY STORE", "Search themes", "Options searches. Search for nothing to see every theme again.");
+        (string eyebrow, string title, string hint) = !search ? (L.T("COMMUNITY STORE"), L.T("Store address"), "")
+            : searchOrigin == ThemeView.Avatars ? (L.T("COMMUNITY AVATARS"), L.T("Search avatars"), L.T("Options searches. Search for nothing to see every avatar again."))
+            : searchOrigin == ThemeView.Library ? (L.T("YOUR LIBRARY"), L.T("Search your library"), L.T("Options searches. Search for nothing to see every theme again. Nothing is sent to the store."))
+            : (L.T("COMMUNITY STORE"), L.T("Search themes"), L.T("Options searches. Search for nothing to see every theme again."));
         DrawSysHeading(s, eyebrow, title, enter);
         string text = editor.Text;
         if (_keyboardCountFor != text.Length + 1000 * editor.Limit)
@@ -487,7 +517,7 @@ public sealed partial class ThemeRenderer
         if (text.Length == 0)
         {
             // The caret waits in front of the placeholder, where the first letter will go, instead of on top of its "h".
-            DrawLeft(_body, s, search ? "Name, author or a word of the description" : "http://192.168.0.5:8080", textX, textY, KeyboardPlaceholder);
+            DrawLeft(_body, s, search ? L.T("Name, author or a word of the description") : "http://192.168.0.5:8080", textX, textY, KeyboardPlaceholder);
             caretX = textX - 5;
         }
         else
@@ -506,7 +536,7 @@ public sealed partial class ThemeRenderer
         if (seconds % 1.0 < .6) s.FillRect(caretX, textY + 3, 3, _body.LineHeight - 6, Accent);
 
         if (editor.Notice.Length > 0) ClipLeft(_small, s, editor.Notice, Theme.SafeX, KeyboardNoticeY + enter, Warn, Theme.ContentWidth);
-        else ClipLeft(_small, s, search ? hint : "Leave empty and save to remove the store.",
+        else ClipLeft(_small, s, search ? hint : L.T("Leave empty and save to remove the store."),
             Theme.SafeX, KeyboardNoticeY + enter, Muted, Theme.ContentWidth);
 
         // Every key first, then the one focus ring: it reaches past the gap into the neighbouring keys.
@@ -522,7 +552,7 @@ public sealed partial class ThemeRenderer
                 bool focus = row == editor.Row && i == editor.Column;
                 Paint.FillRoundedRect(s, x, y, w, KeyboardKeyH, Theme.RadiusKey, focus ? White : KeyFill);
                 AtlasFont font = key.Width > 1 ? _body : _heading;
-                DrawMid(font, s, key.Label, x + w / 2, y + (KeyboardKeyH - font.LineHeight) / 2, focus ? PillInk : key.Width > 1 ? Accent : White);
+                DrawMid(font, s, L.T(key.Label), x + w / 2, y + (KeyboardKeyH - font.LineHeight) / 2, focus ? PillInk : key.Width > 1 ? Accent : White);
                 if (focus) { focusX = x; focusY = y; focusW = w; }
                 column += key.Width;
             }

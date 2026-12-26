@@ -165,9 +165,9 @@ public static class RestoreLimits
     /// <summary>The title of a notice.</summary>
     public static string NoticeTitle(NoOriginalNotice notice) => notice switch
     {
-        NoOriginalNotice.NotFound => "Some originals were not found",
-        NoOriginalNotice.RestartNeeded => "Restart the console once",
-        _ => "This console had another theme",
+        NoOriginalNotice.NotFound => L.T("Some originals were not found"),
+        NoOriginalNotice.RestartNeeded => L.T("Restart the console once"),
+        _ => L.T("This console had another theme"),
     };
 
     /// <summary>
@@ -179,14 +179,14 @@ public static class RestoreLimits
         if (kinds == NoOriginalKind.None) return "";
         return notice switch
         {
-            NoOriginalNotice.NotFound when kinds == NoOriginalKind.AppBackgrounds => "Some games and apps still show a theme’s background, because "
-                + "their own picture is not on this console any more. Reinstall such a game or app to get its background back.",
-            NoOriginalNotice.NotFound => "No original " + Names(kinds) + " found on this console. They are Sony’s, so for copyright reasons the app "
-                + "can’t include them. You can import your own backup from a USB drive: see the guide on GitHub.",
-            NoOriginalNotice.RestartNeeded => "The theme helper from before the update is still running. After a restart, use Restore defaults "
-                + "again: the app then looks for the original " + Names(kinds) + " in the console’s own spare system copy.",
-            _ => "Another tool changed this console before Prospero Themes, so there is no backup of the original " + Names(kinds)
-                + ". Restore defaults can look for them in the console’s own spare system copy.",
+            NoOriginalNotice.NotFound when kinds == NoOriginalKind.AppBackgrounds => L.T("Some games and apps still show a theme’s background, because "
+                + "their own picture is not on this console any more. Reinstall such a game or app to get its background back."),
+            NoOriginalNotice.NotFound => L.F("No original {0} found on this console. They are Sony’s, so for copyright reasons the app "
+                + "can’t include them. You can import your own backup from a USB drive: see the guide on GitHub.", Names(kinds)),
+            NoOriginalNotice.RestartNeeded => L.F("The theme helper from before the update is still running. After a restart, use Restore defaults "
+                + "again: the app then looks for the original {0} in the console’s own spare system copy.", Names(kinds)),
+            _ => L.F("Another tool changed this console before Prospero Themes, so there is no backup of the original {0}."
+                + " Restore defaults can look for them in the console’s own spare system copy.", Names(kinds)),
         };
     }
 
@@ -204,12 +204,12 @@ public static class RestoreLimits
     /// </summary>
     public static string NothingFound(SpareState spare, string? problem = null) => spare switch
     {
-        SpareState.RestartNeeded => "There are no backups yet. Restart the console once and try again: the app then looks in the console’s spare system copy.",
-        SpareState.NoCatalog => "There are no backups, and this app doesn’t know the originals of your firmware yet. Please send a firmware report.",
-        SpareState.Unavailable => "There are no backups, and the console’s spare system copy could not be read. Nothing was changed.",
+        SpareState.RestartNeeded => L.T("There are no backups yet. Restart the console once and try again: the app then looks in the console’s spare system copy."),
+        SpareState.NoCatalog => L.T("There are no backups, and this app doesn’t know the originals of your firmware yet. Please send a firmware report."),
+        SpareState.Unavailable => L.T("There are no backups, and the console’s spare system copy could not be read. Nothing was changed."),
         SpareState.Read when problem is not null =>
-            "There are no backups, and reading the console’s spare system copy failed: " + problem.TrimEnd('.') + ". Nothing was changed.",
-        _ => "There are no backups, and the console’s spare system copy has no originals either. Nothing was changed.",
+            L.F("There are no backups, and reading the console’s spare system copy failed: {0}. Nothing was changed.", problem.TrimEnd('.')),
+        _ => L.T("There are no backups, and the console’s spare system copy has no originals either. Nothing was changed."),
     };
 
     /// <summary>
@@ -219,46 +219,46 @@ public static class RestoreLimits
     public static string ResultLine(NoOriginalKind kinds)
     {
         if (kinds == NoOriginalKind.None) return "";
-        return Capitalized(ShortNames(kinds)) + (kinds == NoOriginalKind.Music ? " stays as it is" : " stay as they are") + ": no original found. ";
+        string names = Capitalized(ShortNames(kinds));
+        return (kinds == NoOriginalKind.Music ? L.F("{0} stays as it is: no original found.", names) : L.F("{0} stay as they are: no original found.", names)) + " ";
     }
 
     /// <summary>The description of the System tab's Restore defaults row on this console (the default one without kinds).</summary>
     public static string RowText(NoOriginalKind kinds) =>
-        kinds == NoOriginalKind.None ? "Put every background, icon and sound back to the original"
-            : kinds == NoOriginalKind.AppBackgrounds ? "No original of some app backgrounds: reinstall those apps to get it back"
-            : "No backup of the " + ShortNames(kinds) + ": looks in the spare system copy";
+        kinds == NoOriginalKind.None ? L.T("Put every background, icon and sound back to the original")
+            : kinds == NoOriginalKind.AppBackgrounds ? L.T("No original of some app backgrounds: reinstall those apps to get it back")
+            : L.F("No backup of the {0}: looks in the spare system copy", ShortNames(kinds));
 
     /// <summary>The text of the Restore defaults question (without parts) on this console.</summary>
     public static string DialogText(NoOriginalKind kinds)
     {
         const string plain = "Puts the original backgrounds, icons and sounds back on this console. Your theme library stays as it is.";
-        return kinds == NoOriginalKind.None ? plain : "Puts back what Prospero Themes changed; your theme library stays as it is. " + Limit(kinds);
+        return kinds == NoOriginalKind.None ? L.T(plain) : L.T("Puts back what Prospero Themes changed; your theme library stays as it is.") + " " + Limit(kinds);
     }
 
     /// <summary>The text of the Restore defaults question with parts on this console: the parts first, then the limit in one sentence.</summary>
     public static string PartsDialogText(NoOriginalKind kinds)
     {
-        const string plain = "Tick the parts to put back. System icons and sounds share one file, so they go back together. Your library stays as it is.";
-        return kinds == NoOriginalKind.None ? plain : "Tick the parts to put back. System icons and sounds go back together. " + Limit(kinds);
+        const string plainParts = "Tick the parts to put back. System icons and sounds share one file, so they go back together. Your library stays as it is.";
+        return kinds == NoOriginalKind.None ? L.T(plainParts) : L.T("Tick the parts to put back. System icons and sounds go back together.") + " " + Limit(kinds);
     }
 
     // What is special on this console, in one short sentence (the questions show five lines at most).
     private static string Limit(NoOriginalKind kinds) => kinds == NoOriginalKind.AppBackgrounds
-        ? "Some apps have no original background any more; reinstalling them brings it back."
-        : "There is no backup of the original " + ShortNames(kinds) + ", so the app looks in the console’s spare system copy.";
+        ? L.T("Some apps have no original background any more; reinstalling them brings it back.")
+        : L.F("There is no backup of the original {0}, so the app looks in the console’s spare system copy.", ShortNames(kinds));
 
     /// <summary>The kinds in words, in a fixed order ("backgrounds, tile icons and home music").</summary>
     public static string Names(NoOriginalKind kinds)
     {
         var names = new List<string>(6);
-        if ((kinds & NoOriginalKind.Backgrounds) != 0) names.Add("backgrounds");
-        if ((kinds & NoOriginalKind.AppBackgrounds) != 0) names.Add("app backgrounds");
-        if ((kinds & NoOriginalKind.TileIcons) != 0) names.Add("tile icons");
-        if ((kinds & NoOriginalKind.IconsAndSounds) != 0) { names.Add("icons"); names.Add("sounds"); }
-        if ((kinds & NoOriginalKind.Music) != 0) names.Add("home music");
-        if ((kinds & NoOriginalKind.Other) != 0) names.Add("other files");
-        if (names.Count <= 1) return names.Count == 0 ? "" : names[0];
-        return string.Join(", ", names.GetRange(0, names.Count - 1)) + " and " + names[^1];
+        if ((kinds & NoOriginalKind.Backgrounds) != 0) names.Add(L.T("backgrounds"));
+        if ((kinds & NoOriginalKind.AppBackgrounds) != 0) names.Add(L.T("app backgrounds"));
+        if ((kinds & NoOriginalKind.TileIcons) != 0) names.Add(L.T("tile icons"));
+        if ((kinds & NoOriginalKind.IconsAndSounds) != 0) { names.Add(L.T("icons")); names.Add(L.T("sounds")); }
+        if ((kinds & NoOriginalKind.Music) != 0) names.Add(L.T("home music"));
+        if ((kinds & NoOriginalKind.Other) != 0) names.Add(L.T("other files"));
+        return L.List(names);
     }
 
     /// <summary>
@@ -271,7 +271,7 @@ public static class RestoreLimits
         for (int bits = (int)kinds; bits != 0; bits &= bits - 1) count++;
         if (count <= 2) return Names(kinds);
         NoOriginalKind first = (NoOriginalKind)((int)kinds & -(int)kinds);
-        return Names(first) + " and other files";
+        return L.F("{0} and other files", Names(first));
     }
 
     // ---- the told kinds in settings.json ---------------------------------------------------------------------------------

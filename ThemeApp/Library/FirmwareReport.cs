@@ -81,9 +81,9 @@ public static class FirmwareReport
     /// <summary>Why the store did not take a report, from its status and its <c>{"error": ...}</c> answer.</summary>
     public static string SendProblem(int status, string? json)
     {
-        if (status == 429) return "the store takes only a few reports an hour from one network; try again later";
+        if (status == 429) return L.T("the store takes only a few reports an hour from one network; try again later");
         string error = json is not null && JsonValue.TryParse(json, out JsonValue root) ? root.GetString("error") : "";
-        return error.Length > 0 ? $"the store answered {status}: {error}" : $"the store answered {status}";
+        return error.Length > 0 ? L.F("the store answered {0}: {1}", status, error) : L.F("the store answered {0}", status);
     }
 
     public static string FileName(string? firmware)

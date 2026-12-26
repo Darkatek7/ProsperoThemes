@@ -77,7 +77,7 @@ public static class LookPack
             if ((layer.Parts & ThemePart.Background) != 0) cover = picture ?? cover;
             anyCover = picture ?? anyCover;
         }
-        if (targets.Count == 0) throw new ThemePackException("The look has nothing to save.");
+        if (targets.Count == 0) throw new ThemePackException(L.T("The look has nothing to save."));
         cover ??= anyCover;
 
         // The id says what the mix writes, so saving the same look twice gives the same id.
@@ -102,9 +102,9 @@ public static class LookPack
         byte[] archive = StoredZip.Write(entries);
 
         if (archive.Length > ThemeArchive.MaxArchiveBytes)
-            throw new ThemePackException($"The mix would be {archive.Length / (1024 * 1024)} MiB; a pack may be 48 MiB at most.");
+            throw new ThemePackException(L.F("The mix would be {0} MiB; a pack may be 48 MiB at most.", archive.Length / (1024 * 1024)));
         PackReport report = ThemePack.Open(archive).Validate();
-        if (report.Errors.FirstOrDefault() is { } error) throw new ThemePackException("The mix is not a valid pack: " + error.Message);
+        if (report.Errors.FirstOrDefault() is { } error) throw new ThemePackException(L.F("The mix is not a valid pack: {0}", error.Message));
         return new Mix(archive, manifest);
     }
 

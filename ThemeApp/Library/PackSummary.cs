@@ -32,7 +32,8 @@ public sealed class PackSummary
     private const string SoundLayer = "sound", VideoLayer = "video";
 
     // One group as the text sees it: a flag group ("Background") is written without its number.
-    private readonly record struct Item(PackGroup Kind, string Singular, string Plural, int Count, bool Counted);
+    // Counted is the group with its number in the one-line text ("16 icons"); empty for a yes or no.
+    private readonly record struct Item(PackGroup Kind, string Label, string Counted, int Count);
 
     public bool HomeBackground { get; }
     public bool AllApps { get; }
@@ -84,31 +85,29 @@ public sealed class PackSummary
         Other = Math.Max(0, other);
 
         var items = new List<Item>(7);
-        if (HomeBackground) items.Add(new Item(PackGroup.Background, "Background", "Background", 1, false));
-        if (AllApps) items.Add(new Item(PackGroup.AppBackground, "App background", "App background", 1, false));
-        if (PerApp > 0) items.Add(new Item(PackGroup.AppImages, "App image", "App images", PerApp, true));
-        if (Icons > 0) items.Add(new Item(PackGroup.Icons, "Icon", "Icons", Icons, true));
-        if (Tiles > 0) items.Add(new Item(PackGroup.Tiles, "Tile icon", "Tile icons", Tiles, true));
-        if (Sounds > 0) items.Add(new Item(PackGroup.Sounds, "Sound", "Sounds", Sounds, true));
-        if (Video > 0) items.Add(new Item(PackGroup.Video, "Video", "Videos", Video, true));
+        if (HomeBackground) items.Add(new Item(PackGroup.Background, L.T("Background"), "", 1));
+        if (AllApps) items.Add(new Item(PackGroup.AppBackground, L.T("App background"), "", 1));
+        if (PerApp > 0) items.Add(new Item(PackGroup.AppImages, PerApp == 1 ? L.T("App image") : L.T("App images"), L.P(PerApp, "{0} app image", "{0} app images"), PerApp));
+        if (Icons > 0) items.Add(new Item(PackGroup.Icons, Icons == 1 ? L.T("Icon") : L.T("Icons"), L.P(Icons, "{0} icon", "{0} icons"), Icons));
+        if (Tiles > 0) items.Add(new Item(PackGroup.Tiles, Tiles == 1 ? L.T("Tile icon") : L.T("Tile icons"), L.P(Tiles, "{0} tile icon", "{0} tile icons"), Tiles));
+        if (Sounds > 0) items.Add(new Item(PackGroup.Sounds, Sounds == 1 ? L.T("Sound") : L.T("Sounds"), L.P(Sounds, "{0} sound", "{0} sounds"), Sounds));
+        if (Video > 0) items.Add(new Item(PackGroup.Video, Video == 1 ? L.T("Video") : L.T("Videos"), L.P(Video, "{0} video", "{0} videos"), Video));
 
         var groups = new List<(string, int)>(items.Count);
         var kinds = new List<PackGroup>(items.Count);
         var text = new StringBuilder();
         foreach (Item item in items)
         {
-            string label = item.Count == 1 ? item.Singular : item.Plural;
-            groups.Add((label, item.Count));
+            groups.Add((item.Label, item.Count));
             kinds.Add(item.Kind);
             if (text.Length > 0) text.Append(" · ");
-            if (item.Counted) text.Append(item.Count).Append(' ').Append(label.ToLowerInvariant());
-            else text.Append(label);
+            text.Append(item.Counted.Length > 0 ? item.Counted : item.Label);
         }
-        if (Originals) text.Append(text.Length > 0 ? " · " : "").Append("all system icons and sounds");
+        if (Originals) text.Append(text.Length > 0 ? " · " : "").Append(L.T("all system icons and sounds"));
         Groups = groups;
         Kinds = kinds;
         // A pack the store would call just "Theme" still says how many files it brings, when it brings any.
-        Text = text.Length > 0 ? text.ToString() : Other > 0 ? (Other == 1 ? "1 file" : Other + " files") : "Theme";
+        Text = text.Length > 0 ? text.ToString() : Other > 0 ? L.P(Other, "{0} file", "{0} files") : L.T("Theme");
     }
 
     /// <summary>The summary of a pack, counted with the store's rules (see the class remarks).</summary>

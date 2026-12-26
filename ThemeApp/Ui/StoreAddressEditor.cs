@@ -32,7 +32,7 @@ public sealed class StoreAddressEditor
         Characters("abcdefghij"),
         Characters("klmnopqrst"),
         Characters("uvwxyz.:/-"),
-        [new("http://", "http://", 2), new("https://", "https://", 2), new(":8080", ":8080", 2), new("Default", AppSettings.DefaultStoreUrl, 2, Replaces: true), new("Clear all", null, 2)],
+        [new("http://", "http://", 2), new("https://", "https://", 2), new(":8080", ":8080", 2), new(L.N("Default"), AppSettings.DefaultStoreUrl, 2, Replaces: true), new(L.N("Clear all"), null, 2)],
     ];
 
     /// <summary>The keys of the search: digits, letters, a few signs that appear in theme names, and a wide space bar.</summary>
@@ -42,7 +42,7 @@ public sealed class StoreAddressEditor
         Characters("abcdefghij"),
         Characters("klmnopqrst"),
         Characters("uvwxyz-'&."),
-        [new("Space", " ", 6), new("Clear all", null, 4)],
+        [new(L.N("Space"), " ", 6), new(L.N("Clear all"), null, 4)],
     ];
 
     private int _preferred;   // grid column vertical moves aim for, so up and down return to where they began

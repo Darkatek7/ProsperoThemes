@@ -69,16 +69,16 @@ public static class AppUpdate
 
     /// <summary>The question's text: what is installed over what, and what happens next.</summary>
     public static string DialogText(string latest, string current, long bytes) =>
-        $"Prospero Themes {latest} replaces this app’s files ({FormatSize(bytes)} download; this is {current}). " +
-        "Your themes and settings stay. When it is done, close the app and start it again.";
+        L.F("Prospero Themes {0} replaces this app’s files ({1} download; this is {2}). " +
+        "Your themes and settings stay. When it is done, close the app and start it again.", latest, FormatSize(bytes), current);
 
     /// <summary>The System row's description for a state.</summary>
     public static string RowText(State state, string latest, string current) => state switch
     {
-        State.Ready => $"Install {latest} over this app ({current})",
-        State.Notice => $"{latest} is out. Update it where you installed it from",
-        State.Installed => "Installed. Close the app and start it again",
-        _ => "Check for a newer version of this app",
+        State.Ready => L.F("Install {0} over this app ({1})", latest, current),
+        State.Notice => L.F("{0} is out. Update it where you installed it from", latest),
+        State.Installed => L.T("Installed. Close the app and start it again"),
+        _ => L.T("Check for a newer version of this app"),
     };
 
     /// <summary>"8.2 MB" (binary megabytes, one decimal), "340 KB" under a megabyte.</summary>
@@ -98,8 +98,8 @@ public static class AppUpdate
     /// <summary>The notice: which version is out and which one this is.</summary>
     public static string Text(string latest, string current, bool canUpdate = false) =>
         canUpdate
-            ? $"Prospero Themes {latest} is out (this is {current}). System, App update installs it."
-            : $"Prospero Themes {latest} is out (this is {current}). Update it where you installed it from.";
+            ? L.F("Prospero Themes {0} is out (this is {1}). System, App update installs it.", latest, current)
+            : L.F("Prospero Themes {0} is out (this is {1}). Update it where you installed it from.", latest, current);
 
     // "01.000.022" -> [1, 0, 22]; null for anything else.
     private static int[]? Parts(string version)

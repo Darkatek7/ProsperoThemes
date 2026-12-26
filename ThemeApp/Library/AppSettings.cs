@@ -67,6 +67,19 @@ public sealed record AppSettings(bool AllAppsBackgrounds, string StoreUrl, strin
     public bool HideAi { get; init; }
 
     /// <summary>
+    /// The language of the app's texts, a code of <see cref="L.Languages"/>; empty (the default, and for a code it does not know) for the
+    /// console's own. "language" in settings.json, written only when one was chosen.
+    /// </summary>
+    public string Language { get; init; } = "";
+
+    /// <summary>The language one step from <paramref name="language"/> through Automatic and <see cref="L.Languages"/>, round and round.</summary>
+    public static string StepLanguage(string language, int step)
+    {
+        int count = L.Languages.Length + 1, index = (L.IndexOf(language) + 1 + step + count) % count;
+        return index == 0 ? "" : L.Languages[index - 1].Code;
+    }
+
+    /// <summary>
     /// The system software for which the user answered "Not now" when asked to apply the theme again after a system
     /// update ("reapply_skipped"), so the question does not come back until the next update. Null when never answered.
     /// </summary>
@@ -113,7 +126,7 @@ public sealed record AppSettings(bool AllAppsBackgrounds, string StoreUrl, strin
     public static AppSettings Parse(string? json, Func<string> newDeviceId)
     {
         bool all = false, replace = false, sounds = true, newest = false, hideAi = false;
-        string url = DefaultStoreUrl, device = "", skipped = "", asked = "", volume = "", music = "", told = "", news = "";
+        string url = DefaultStoreUrl, device = "", skipped = "", asked = "", volume = "", music = "", told = "", news = "", language = "";
         // The SDK's parser, not System.Text.Json: JsonDocument seeds its hashing from the BCL's crypto
         // random source, which pulls OpenSSL imports the console cannot link (see ThemePack.Hash).
         if (!string.IsNullOrWhiteSpace(json) && JsonValue.TryParse(json, out JsonValue root) && root.Type == JsonType.Object)
@@ -131,6 +144,7 @@ public sealed record AppSettings(bool AllAppsBackgrounds, string StoreUrl, strin
             music = root.GetString("music_volume");
             told = root.GetString("no_original_told");
             news = root.GetString("news_seen");
+            language = root.GetString("language");
         }
         if (!IsDeviceId(device)) device = newDeviceId();
         return new AppSettings(all, url, device)
@@ -139,6 +153,7 @@ public sealed record AppSettings(bool AllAppsBackgrounds, string StoreUrl, strin
             ReapplySkipped = skipped.Length > 0 ? skipped : null, ReportAsked = asked.Length > 0 ? asked : null,
             SoundVolume = VolumeOf(volume, DefaultSoundVolume), MusicVolume = VolumeOf(music, DefaultMusicVolume),
             NoOriginalTold = RestoreLimits.ParseKinds(told), NewsSeen = news.Length > 0 ? news : null,
+            Language = L.IndexOf(language) >= 0 ? language : "",
         };
     }
 
@@ -152,6 +167,7 @@ public sealed record AppSettings(bool AllAppsBackgrounds, string StoreUrl, strin
         o["music_volume"] = MusicVolume.ToString(System.Globalization.CultureInfo.InvariantCulture);
         o["library_sort"] = LibrarySort == LibrarySort.Newest ? "newest" : "name";
         o["hide_ai"] = HideAi ? "on" : "off";
+        if (Language.Length > 0) o["language"] = Language;
         o["store_url"] = StoreUrl;
         o["device_id"] = DeviceId;
         if (ReapplySkipped is { Length: > 0 }) o["reapply_skipped"] = ReapplySkipped;
@@ -179,19 +195,19 @@ public sealed record AppSettings(bool AllAppsBackgrounds, string StoreUrl, strin
     public static string? StoreUrlProblem(string url)
     {
         if (url.Length == 0) return null;
-        if (url.Length > MaxStoreUrlLength) return $"The address is too long ({MaxStoreUrlLength} characters at most).";
+        if (url.Length > MaxStoreUrlLength) return L.F("The address is too long ({0} characters at most).", MaxStoreUrlLength);
         foreach (char c in url)
-            if (char.IsWhiteSpace(c)) return "The address can’t contain spaces.";
+            if (char.IsWhiteSpace(c)) return L.T("The address can’t contain spaces.");
         string rest;
         if (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) rest = url[7..];
         else if (url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) rest = url[8..];
-        else return "The address must start with http:// or https://.";
+        else return L.T("The address must start with http:// or https://.");
         int end = rest.IndexOfAny(['/', '?', '#']);
         string authority = end < 0 ? rest : rest[..end];
         int colon = authority.EndsWith(']') ? -1 : authority.LastIndexOf(':');
         string host = colon < 0 ? authority : authority[..colon];
-        if (host.Length == 0) return "The server name is missing after http:// or https://.";
-        if (colon >= 0 && !IsPort(authority[(colon + 1)..])) return "The port after the colon is not valid.";
+        if (host.Length == 0) return L.T("The server name is missing after http:// or https://.");
+        if (colon >= 0 && !IsPort(authority[(colon + 1)..])) return L.T("The port after the colon is not valid.");
         return null;
     }
 

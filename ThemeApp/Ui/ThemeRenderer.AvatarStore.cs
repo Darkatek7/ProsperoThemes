@@ -102,10 +102,10 @@ public sealed partial class ThemeRenderer
             {
                 var hints = new List<HintItem>
                 {
-                    new(PadButton.Cross, "Download"), new(PadButton.Triangle, liked == 1 ? "Unlike" : "Like"),
-                    new(PadButton.Square, "Sort"), new(PadButton.Options, "Refresh"),
+                    new(PadButton.Cross, L.N("Download")), new(PadButton.Triangle, liked == 1 ? L.N("Unlike") : L.N("Like")),
+                    new(PadButton.Square, L.N("Sort")), new(PadButton.Options, L.N("Refresh")),
                 };
-                if (top == 1) hints.Add(new(PadButton.DPadUp, "Search"));
+                if (top == 1) hints.Add(new(PadButton.DPadUp, L.N("Search")));
                 sets[liked][top] = hints.ToArray();
             }
         }
@@ -113,12 +113,12 @@ public sealed partial class ThemeRenderer
     }
 
     private static readonly HintItem[] AvatarStoreEmptyHints =
-        [new(PadButton.Options, "Refresh"), new(PadButton.Square, "Sort"), new(PadButton.DPadUp, "Search"), new(PadButton.Circle, "Back")];
+        [new(PadButton.Options, L.N("Refresh")), new(PadButton.Square, L.N("Sort")), new(PadButton.DPadUp, L.N("Search")), new(PadButton.Circle, L.N("Back"))];
     // With the search chip focused: X opens the keyboard, or takes the term off when there is one.
     private static readonly HintItem[] AvatarStoreSearchHints =
-        [new(PadButton.Cross, "Search"), new(PadButton.Square, "Sort"), new(PadButton.Options, "Refresh"), new(PadButton.Circle, "Back")];
+        [new(PadButton.Cross, L.N("Search")), new(PadButton.Square, L.N("Sort")), new(PadButton.Options, L.N("Refresh")), new(PadButton.Circle, L.N("Back"))];
     private static readonly HintItem[] AvatarStoreClearHints =
-        [new(PadButton.Cross, "Clear search"), new(PadButton.Square, "Sort"), new(PadButton.Options, "Refresh"), new(PadButton.Circle, "Back")];
+        [new(PadButton.Cross, L.N("Clear search")), new(PadButton.Square, L.N("Sort")), new(PadButton.Options, L.N("Refresh")), new(PadButton.Circle, L.N("Back"))];
 
     /// <summary>The store avatar under the cursor on the Avatars tab, or null when the list is empty.</summary>
     internal StoreAvatar? FocusedStoreAvatar(ThemeBrowser browser) =>
@@ -153,7 +153,7 @@ public sealed partial class ThemeRenderer
     private void DrawAvatarStoreHeader(Surface s, ThemeBrowser browser, int count, int enter)
     {
         int y = Theme.ContentTop + enter;
-        DrawLeft(_small, s, "COMMUNITY AVATARS", Theme.SafeX, y, Accent);
+        DrawLeft(_small, s, L.T("COMMUNITY AVATARS"), Theme.SafeX, y, Accent);
         if (count > 0) DrawRight(_small, s, AvatarStoreCountText(count, browser), Theme.ContentRight, y, Muted);
 
         if (_communitySortWidth is null) LayoutCommunityRow();
@@ -165,7 +165,7 @@ public sealed partial class ThemeRenderer
             x += w + Theme.Unit;
         }
         // Square sorts on every card here (it previews nothing), so the hint always follows the pills.
-        Hint(s, PadButton.Square, "Sort", x + Theme.Unit, top + (CommunitySortH - _small.LineHeight) / 2);
+        Hint(s, PadButton.Square, L.T("Sort"), x + Theme.Unit, top + (CommunitySortH - _small.LineHeight) / 2);
         DrawAvatarStoreChip(s, browser, top);
     }
 
@@ -269,17 +269,17 @@ public sealed partial class ThemeRenderer
     {
         // Without a store nothing is loading, whatever else the app is busy with.
         string heading, body;
-        if (browser.StoreUrl.Length == 0) { heading = "No store set"; body = "Set the store address on the System tab."; }
-        else if (Busy) { heading = "Loading avatars…"; body = "Getting the list from the store."; }
-        else if (AvatarStoreError) { heading = "Can’t load the avatars"; body = AvatarStoreStatus; }
+        if (browser.StoreUrl.Length == 0) { heading = L.T("No store set"); body = L.T("Set the store address on the System tab."); }
+        else if (Busy) { heading = L.T("Loading avatars…"); body = L.T("Getting the list from the store."); }
+        else if (AvatarStoreError) { heading = L.T("Can’t load the avatars"); body = AvatarStoreStatus; }
         else if (AvatarStoreListSort is >= 0 and <= 2 && AvatarStoreListQuery.Length > 0)
         {
             // A search that found nothing: the chip with the term is how to get every avatar back.
-            heading = "No avatars match “" + AvatarStoreListQuery + "”";
-            body = "Try other words, or press X on the search chip to see every avatar.";
+            heading = L.F("No avatars match “{0}”", AvatarStoreListQuery);
+            body = L.T("Try other words, or press X on the search chip to see every avatar.");
         }
-        else if (AvatarStoreListSort is >= 0 and <= 2) { heading = "No avatars in the store yet"; body = "Press Options to check again."; }
-        else { heading = "No avatars loaded"; body = "Press Options to refresh."; }
+        else if (AvatarStoreListSort is >= 0 and <= 2) { heading = L.T("No avatars in the store yet"); body = L.T("Press Options to check again."); }
+        else { heading = L.T("No avatars loaded"); body = L.T("Press Options to refresh."); }
         bool failed = !Busy && browser.StoreUrl.Length > 0 && AvatarStoreError;
 
         // The body is wrapped once per text; a failure also says how to retry.
@@ -288,7 +288,7 @@ public sealed partial class ThemeRenderer
             _avatarStoreStateHeading = heading;
             _avatarStoreStateText = body;
             IReadOnlyList<string> wrapped = _body.Wrap(body, 900, 2);
-            _avatarStoreStateBody = failed ? [.. wrapped, "Press Options to try again."] : wrapped;
+            _avatarStoreStateBody = failed ? [.. wrapped, L.T("Press Options to try again.")] : wrapped;
         }
         int height = _heading.LineHeight + 12 + _avatarStoreStateBody.Count * _body.LineHeight;
         int top = (CommunityGridTop + Theme.ContentBottom - height) / 2 - 24 + enter;
@@ -361,7 +361,7 @@ public sealed partial class ThemeRenderer
             DrawCommunityHeart(c, AvatarStoreBadgeInset + (40 - 22) / 2, AvatarStoreBadgeInset + (40 - CommunityHeartHeight(22)) / 2, 22, filled: true, CommunityHeart);
         }
         if ((flags & AvatarStoreFlagInLibrary) != 0)
-            Badge(c, "In library", AvatarStoreCardW - (_small.MeasureText("In library") + 52) - AvatarStoreBadgeInset, AvatarStoreBadgeInset, Accent);
+            Badge(c, L.T("In library"), AvatarStoreCardW - (_small.MeasureText(L.T("In library")) + 52) - AvatarStoreBadgeInset, AvatarStoreBadgeInset, Accent);
 
         // The name, then the author with the likes and downloads on one line, centred.
         int nameY = faceTop + AvatarStoreFace + AvatarStoreFaceGap, room = AvatarStoreCardW - 24;

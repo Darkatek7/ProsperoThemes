@@ -14,19 +14,19 @@ public static class ThemeArchive
     public static ThemePack Open(byte[] bytes, long expandedLimit = MaxExpandedBytes)
     {
         if (bytes.Length > MaxArchiveBytes)
-            throw new ThemePackException("Pack exceeds the 48 MiB archive limit.");
+            throw new ThemePackException(L.T("Pack exceeds the 48 MiB archive limit."));
         try
         {
             if (bytes.AsSpan().StartsWith("PK\x03\x04"u8))
             {
                 var zip = ZipArchive.Open(bytes);
                 if (zip.Entries.Count > MaxEntries)
-                    throw new ThemePackException("Pack contains too many archive entries (maximum 256).");
+                    throw new ThemePackException(L.T("Pack contains too many archive entries (maximum 256)."));
                 long total = 0;
                 foreach (var entry in zip.Entries)
                 {
                     if (entry.UncompressedSize < 0 || entry.UncompressedSize > expandedLimit - total)
-                        throw new ThemePackException("Pack exceeds the expanded content limit.");
+                        throw new ThemePackException(L.T("Pack exceeds the expanded content limit."));
                     total += entry.UncompressedSize;
                 }
                 ValidateActualZipExpansion(bytes, zip);
@@ -38,7 +38,7 @@ public static class ThemeArchive
                 long total = 0;
                 while (offset <= bytes.Length - 512 && bytes.AsSpan(offset, 512).IndexOfAnyExcept((byte)0) >= 0)
                 {
-                    if (++count > MaxEntries) throw new ThemePackException("Pack contains too many archive entries.");
+                    if (++count > MaxEntries) throw new ThemePackException(L.T("Pack contains too many archive entries."));
                     if (bytes[offset + 156] is (byte)'x' or (byte)'g')
                         throw new ThemePackException("PAX extended TAR headers are unsupported by this bounded importer; use USTAR or ZIP.");
                     long length = 0;
@@ -48,7 +48,7 @@ public static class ThemeArchive
                         if (b < '0' || b > '7') throw new ThemePackException("Invalid TAR entry length.");
                         length = checked(length * 8 + b - '0');
                     }
-                    if (length > expandedLimit - total) throw new ThemePackException("Pack exceeds the expanded content limit.");
+                    if (length > expandedLimit - total) throw new ThemePackException(L.T("Pack exceeds the expanded content limit."));
                     total += length;
                     long next = offset + 512L + ((length + 511) / 512) * 512;
                     if (next > bytes.Length) throw new ThemePackException("Truncated TAR entry.");
@@ -58,7 +58,7 @@ public static class ThemeArchive
             return ThemePack.Open(bytes);
         }
         catch (ThemePackException) { throw; }
-        catch (Exception ex) { throw new ThemePackException($"Cannot read theme archive: {ex.Message}", ex); }
+        catch (Exception ex) { throw new ThemePackException(L.F("Cannot read theme archive: {0}", ex.Message), ex); }
     }
 
     private static void ValidateActualZipExpansion(byte[] archive, ZipArchive zip)

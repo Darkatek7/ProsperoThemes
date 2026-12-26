@@ -34,7 +34,7 @@ public static class DeviceThemeLibrary
             {
                 long size = Files.Length(path);
                 if (size <= 0 || size > ThemeArchive.MaxArchiveBytes)
-                    throw new ThemePackException("Pack exceeds the file size limit.");
+                    throw new ThemePackException(L.T("Pack exceeds the file size limit."));
                 var entry = ThemeLibraryEntry.Inspect(path, Files.ReadAllBytes(path)) with { Bundled = bundled };
                 if (covers + (entry.Preview?.Length ?? 0) > MaxCoverBytes) entry = entry with { Preview = null };
                 covers += entry.Preview?.Length ?? 0;
@@ -45,12 +45,12 @@ public static class DeviceThemeLibrary
         if (FileSystem.Exists(Bundle)) Add(Bundle, true);
         IReadOnlyList<string> names;
         try { names = Files.ListFiles(Root); }
-        catch (Exception ex) { names = []; errors.Add("Can’t read the library: " + ex.Message); }
+        catch (Exception ex) { names = []; errors.Add(L.F("Can’t read the library: {0}", ex.Message)); }
         foreach (string name in names.Where(IsPack).OrderBy(n => n, StringComparer.Ordinal))
             Add(Root + "/" + name, false);
         entries.Sort((a, b) => string.Compare(a.Manifest.Name, b.Manifest.Name, StringComparison.OrdinalIgnoreCase));
         string message = errors.Count > 0 ? string.Join(" | ", errors) : entries.Count >= MaxPacks ?
-            "Library shows the first 128 valid packs." : "Packs checked. Ready to preview.";
+            L.T("Library shows the first 128 valid packs.") : L.T("Packs checked. Ready to preview.");
         return new LibrarySnapshot(entries, message, RecordAdded(entries));
     }
 
@@ -79,20 +79,20 @@ public static class DeviceThemeLibrary
                 {
                     bool avatar = AvatarLibrary.IsPack(file.Name);
                     if (!file.IsFile || !avatar && !IsPack(file.Name)) continue;
-                    if (++found > MaxPacks) { lastError = "Maximum of 128 packs per import."; break; }
+                    if (++found > MaxPacks) { lastError = L.T("Maximum of 128 packs per import."); break; }
                     try
                     {
                         string path = directory.TrimEnd('/') + "/" + file.Name;
                         long size = FileSystem.GetFileSize(path);
                         if (avatar)
                         {
-                            if (size <= 0 || size > AvatarPack.ArchiveCap) throw new ThemePackException("Avatar too large (1 MiB at most).");
+                            if (size <= 0 || size > AvatarPack.ArchiveCap) throw new ThemePackException(L.T("Avatar too large (1 MiB at most)."));
                             if (AvatarLibrary.Add(Files, FileSystem.ReadAllBytes(path))) avatars++;
                             else existing++;
                             continue;
                         }
                         if (size <= 0 || size > ThemeArchive.MaxArchiveBytes)
-                            throw new ThemePackException("Pack too large (48 MiB at most).");
+                            throw new ThemePackException(L.T("Pack too large (48 MiB at most)."));
                         if (AddToLibrary(FileSystem.ReadAllBytes(path), path)) imported++;
                         else existing++;
                     }
@@ -104,9 +104,9 @@ public static class DeviceThemeLibrary
         }
         string? originals = ImportOriginals(stock);
         var snapshot = Scan();
-        string result = found == 0 ? originals is null ? "No theme packs or avatars found on a connected USB drive." : "" :
-            $"{imported} imported · {existing} already in library · {rejected} skipped";
-        if (avatars > 0) result += avatars == 1 ? " · 1 avatar imported" : $" · {avatars} avatars imported";
+        string result = found == 0 ? originals is null ? L.T("No theme packs or avatars found on a connected USB drive.") : "" :
+            L.F("{0} imported · {1} already in library · {2} skipped", imported, existing, rejected);
+        if (avatars > 0) result += " · " + L.P(avatars, "{0} avatar imported", "{0} avatars imported");
         if (originals is not null) result += (result.Length > 0 ? " · " : "") + originals;
         if (lastError is not null) result += " · " + lastError;
         return snapshot with { Message = result };
@@ -126,16 +126,16 @@ public static class DeviceThemeLibrary
         for (int usb = 0; usb < 8 && folder is null; usb++)
             if (FileSystem.Exists($"/mnt/usb{usb}/{OriginalsFolder}")) folder = $"/mnt/usb{usb}/{OriginalsFolder}";
         if (folder is null) return null;
-        if (stock.Count == 0) return "Originals skipped: the app has no catalog of this firmware to check them against.";
+        if (stock.Count == 0) return L.T("Originals skipped: the app has no catalog of this firmware to check them against.");
         var applier = new ThemeApplier(Files, HelperDeviceFiles.UnixSeconds) { Stock = stock };
         var import = new OriginalsImport(applier, stock, BundledOriginals);
         var source = new UsbOriginals(folder);
         foreach (string logical in stock.Paths.Concat(stock.Tiles)) import.Take(logical, source);
-        if (!import.FoundAny) return "No originals of this firmware in " + OriginalsFolder + ".";
-        string message = $"{import.Imported} original(s) imported";
-        if (import.AlreadyThere > 0) message += $" · {import.AlreadyThere} already there";
-        if (import.OtherFirmware is { } other) message += $" · {import.FromOther} of {other}: Restore defaults puts back what a theme changed";
-        if (import.Wrong > 0) message += $" · {import.Wrong} not this firmware’s original";
+        if (!import.FoundAny) return L.F("No originals of this firmware in {0}.", OriginalsFolder);
+        string message = L.F("{0} original(s) imported", import.Imported);
+        if (import.AlreadyThere > 0) message += " · " + L.F("{0} already there", import.AlreadyThere);
+        if (import.OtherFirmware is { } other) message += " · " + L.F("{0} of {1}: Restore defaults puts back what a theme changed", import.FromOther, other);
+        if (import.Wrong > 0) message += " · " + L.F("{0} not this firmware’s original", import.Wrong);
         if (import.Error is { } error) message += " · " + error;
         return message;
     }
@@ -169,7 +169,7 @@ public static class DeviceThemeLibrary
     public static bool AddToLibrary(byte[] bytes, string label)
     {
         if (bytes.Length <= 0 || bytes.Length > ThemeArchive.MaxArchiveBytes)
-            throw new ThemePackException("Pack too large (48 MiB at most).");
+            throw new ThemePackException(L.T("Pack too large (48 MiB at most)."));
         ThemeLibraryEntry.Inspect(label, bytes);
         Files.CreateDirectoryRecursive(Root);
         string digest = ThemePack.Hash(bytes);
@@ -178,12 +178,12 @@ public static class DeviceThemeLibrary
         {
             if (Files.Length(destination) == bytes.Length && Files.Hash(destination) == digest)
                 return false;
-            throw new ThemePackException("Existing copy is damaged; import skipped.");
+            throw new ThemePackException(L.T("Existing copy is damaged; import skipped."));
         }
         string temporary = destination + ".tmp";
         Files.WriteAllBytes(temporary, bytes);
         if (Files.Length(temporary) != bytes.Length || Files.Hash(temporary) != digest)
-            throw new ThemePackException("The copy failed the integrity check.");
+            throw new ThemePackException(L.T("The copy failed the integrity check."));
         Files.Move(temporary, destination);
         return true;
     }
@@ -214,13 +214,13 @@ public static class DeviceThemeLibrary
     {
         string file = path[(path.LastIndexOf('/') + 1)..];
         if (path != Root + "/" + file || !IsPack(file))
-            throw new InvalidOperationException("Only themes in the library can be removed.");
+            throw new InvalidOperationException(L.T("Only themes in the library can be removed."));
         Files.CreateDirectoryRecursive(Attic);
         string stem = file[..file.LastIndexOf('.')], extension = file[file.LastIndexOf('.')..];
         string target = Attic + "/" + file;
         for (int n = 2; Files.Exists(target); n++) target = Attic + "/" + stem + "-" + n + extension;
         Files.Move(path, target);
-        return Scan() with { Message = "Removed “" + name + "” from your library." };
+        return Scan() with { Message = L.F("Removed “{0}” from your library.", name) };
     }
 
     /// <summary>

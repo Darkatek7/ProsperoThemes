@@ -295,10 +295,10 @@ public sealed class ThemeApplier
         {
             PackReport report = pack.Validate();
             if (report.HasErrors)
-                return Fail("pack is invalid, nothing was written: " + string.Join("; ", report.Errors.Select(e => e.Message)));
+                return Fail(L.F("pack is invalid, nothing was written: {0}", string.Join("; ", report.Errors.Select(e => e.Message))));
 
             if (!TryPlan(pack.Manifest, out List<Plan> plans, out string planError))
-                return Fail(planError + ". Nothing was written.");
+                return Fail(planError + ". " + L.T("Nothing was written."));
             Refreshed.Clear();
             NoOriginal.Clear();
             _sharedBackupTiles = _sharedLiveTiles = null;
@@ -313,12 +313,12 @@ public sealed class ThemeApplier
             }
             catch (Exception ex)
             {
-                return Fail($"preparing the backups failed, nothing was written: {ex.Message}");
+                return Fail(L.F("preparing the backups failed, nothing was written: {0}", ex.Message));
             }
             if (plans.Count == 0)
-                return Fail($"nothing in this theme fits this console, so nothing was written. Skipped: {string.Join("; ", Skipped)}");
+                return Fail(L.F("nothing in this theme fits this console, so nothing was written. Skipped: {0}", string.Join("; ", Skipped)));
             if (Unroomy(pack, plans) is { } room)
-                return Fail(room + ". Nothing was written.");
+                return Fail(room + ". " + L.T("Nothing was written."));
 
             try
             {
@@ -326,7 +326,7 @@ public sealed class ThemeApplier
             }
             catch (Exception ex)
             {
-                return Fail($"remount failed, nothing was written: {ex.Message}");
+                return Fail(L.F("remount failed, nothing was written: {0}", ex.Message));
             }
 
             // Unless earlier themes are kept, every theme starts from the defaults: what an earlier theme changed
@@ -361,8 +361,8 @@ public sealed class ThemeApplier
                 catch (Exception ex)
                 {
                     return new ApplyResult(false,
-                        $"Could not put {device} back to its default ({ex.Message}), so the theme was not applied. " +
-                        $"{reset.Count} other file(s) were already back to default.",
+                        L.F("Could not put {0} back to its default ({1}), so the theme was not applied.", device, ex.Message) + " " +
+                        L.F("{0} other file(s) were already back to default.", reset.Count),
                         reset);
                 }
             }
@@ -414,7 +414,7 @@ public sealed class ThemeApplier
             {
                 // The rollback reads each original whole: no stock container may still be held next to it.
                 Release(containers);
-                return RollBack(current?.Target.Path ?? "(unknown target)", ex.Message, touched);
+                return RollBack(current?.Target.Path ?? L.T("(unknown target)"), ex.Message, touched);
             }
 
             var written = plans.Select(p => p.Device).ToList();
@@ -425,20 +425,20 @@ public sealed class ThemeApplier
             catch (Exception ex)
             {
                 return new ApplyResult(false,
-                    $"Applied and verified {written.Count} target(s), but state.json could not be written: {ex.Message}",
+                    L.F("Applied and verified {0} target(s), but state.json could not be written: {1}", written.Count, ex.Message),
                     written);
             }
             var layer = new LookLayer(SourcePath ?? "", pack.Manifest.Id, pack.Manifest.Name, Parts & ThemeParts.In(pack.Manifest));
             WriteLook(Look.Applied(ReadLook(), layer, combine: KeepEarlierThemes));
 
-            string skipped = Skipped.Count == 0 ? "" : $" Skipped: {string.Join("; ", Skipped)}.";
-            string defaults = reset.Count == 0 ? "" : $"Put {reset.Count} earlier change(s) back to default. ";
+            string skipped = Skipped.Count == 0 ? "" : " " + L.F("Skipped: {0}.", string.Join("; ", Skipped));
+            string defaults = reset.Count == 0 ? "" : L.F("Put {0} earlier change(s) back to default.", reset.Count) + " ";
             return new ApplyResult(true,
-                $"{ApplyRestartNote(plans, reset)}{RefreshedNote()}{_putBack}{defaults}Applied and verified {written.Count} target(s).{skipped}".TrimEnd(), written);
+                (ApplyRestartNote(plans, reset) + RefreshedNote() + _putBack + defaults + L.F("Applied and verified {0} target(s).", written.Count) + skipped).TrimEnd(), written);
         }
         catch (Exception ex)
         {
-            return Fail($"apply failed: {ex.Message}");
+            return Fail(L.F("apply failed: {0}", ex.Message));
         }
         finally
         {
@@ -485,10 +485,10 @@ public sealed class ThemeApplier
         {
             PackReport report = pack.Validate();
             if (report.HasErrors)
-                return Fail("pack is invalid, nothing was written: " + string.Join("; ", report.Errors.Select(e => e.Message)));
+                return Fail(L.F("pack is invalid, nothing was written: {0}", string.Join("; ", report.Errors.Select(e => e.Message))));
 
             if (!TryPlan(pack.Manifest, out List<Plan> plans, out string planError))
-                return Fail(planError + ". Nothing was written.");
+                return Fail(planError + ". " + L.T("Nothing was written."));
             Refreshed.Clear();
             NoOriginal.Clear();
             _sharedBackupTiles = _sharedLiveTiles = null;
@@ -499,7 +499,7 @@ public sealed class ThemeApplier
             foreach (Plan plan in plans)
             {
                 if (!_files.Exists(plan.Backup))
-                    return Fail($"no on-console backup at {plan.Backup} for {plan.Target.Path}, so nothing was written.");
+                    return Fail(L.F("no on-console backup at {0} for {1}, so nothing was written.", plan.Backup, plan.Target.Path));
             }
 
             try
@@ -508,7 +508,7 @@ public sealed class ThemeApplier
             }
             catch (Exception ex)
             {
-                return Fail($"remount failed, nothing was written: {ex.Message}");
+                return Fail(L.F("remount failed, nothing was written: {0}", ex.Message));
             }
 
             var restored = new List<string>();
@@ -525,8 +525,8 @@ public sealed class ThemeApplier
                 catch (Exception ex)
                 {
                     return new ApplyResult(false,
-                        $"Restore stopped at {plan.Target.Path}: {ex.Message}. " +
-                        $"{restored.Count} target(s) were restored before it and are listed in Written; no rollback is attempted.",
+                        L.F("Restore stopped at {0}: {1}.", plan.Target.Path, ex.Message) + " " +
+                        L.F("{0} target(s) were restored before it and are listed in Written; no rollback is attempted.", restored.Count),
                         restored);
                 }
             }
@@ -538,16 +538,16 @@ public sealed class ThemeApplier
             catch (Exception ex)
             {
                 return new ApplyResult(false,
-                    $"Restored and verified {restored.Count} target(s), but state.json could not be written: {ex.Message}",
+                    L.F("Restored and verified {0} target(s), but state.json could not be written: {1}", restored.Count, ex.Message),
                     restored);
             }
             if (SourcePath is { Length: > 0 } source && ReadLook() is { } look) WriteLook(Look.WithoutPack(look, source));
 
-            return new ApplyResult(true, $"{RestartNote(restored)}{RefreshedNote()}Restored and verified {restored.Count} target(s).", restored);
+            return new ApplyResult(true, RestartNote(restored) + RefreshedNote() + L.F("Restored and verified {0} target(s).", restored.Count), restored);
         }
         catch (Exception ex)
         {
-            return Fail($"restore failed: {ex.Message}");
+            return Fail(L.F("restore failed: {0}", ex.Message));
         }
     }
 
@@ -587,8 +587,8 @@ public sealed class ThemeApplier
                 NothingBackedUp = true;
                 NoOriginal.Clear();
                 NoOriginal.AddRange(notFound ?? []);
-                return Fail(all ? "there are no on-console backups, so nothing was written."
-                    : "nothing of the chosen parts has a backup, so nothing was written.");
+                return Fail(all ? L.T("there are no on-console backups, so nothing was written.")
+                    : L.T("nothing of the chosen parts has a backup, so nothing was written."));
             }
             Refreshed.Clear();
             NoOriginal.Clear();
@@ -607,7 +607,7 @@ public sealed class ThemeApplier
             }
             catch (Exception ex)
             {
-                return Fail($"remount failed, nothing was written: {ex.Message}");
+                return Fail(L.F("remount failed, nothing was written: {0}", ex.Message));
             }
 
             var restored = new List<string>();
@@ -665,16 +665,16 @@ public sealed class ThemeApplier
             }
             if (all || look is not null) WriteLook(left);
 
-            string gone = missing == 0 ? "" : $" {missing} file(s) no longer exist on the console and were left out.";
-            string which = all ? "original(s)" : $"original(s) of {string.Join(", ", ThemeParts.List(parts & ThemePart.All).ConvertAll(ThemeParts.Label))}";
+            string gone = missing == 0 ? "" : " " + L.F("{0} file(s) no longer exist on the console and were left out.", missing);
+            string done = all ? L.F("Restored and verified {0} original(s).", restored.Count) : L.F("Restored and verified {0} original(s) of {1}.", restored.Count, string.Join(", ", ThemeParts.List(parts & ThemePart.All).ConvertAll(p => L.T(ThemeParts.Label(p)))));
             return errors.Count == 0
-                ? new ApplyResult(true, $"{NoOriginalNote()}{RestartNote(restored)}{RefreshedNote()}{_putBack}{PutBackTexturesNote()}Restored and verified {restored.Count} {which}.{gone}", restored)
+                ? new ApplyResult(true, NoOriginalNote() + RestartNote(restored) + RefreshedNote() + _putBack + PutBackTexturesNote() + done + gone, restored)
                 : new ApplyResult(false,
-                    $"{NoOriginalNote()}{RestartNote(restored)}Restored {restored.Count} of {total} original(s); failed: {string.Join("; ", errors)}.", restored);
+                    NoOriginalNote() + RestartNote(restored) + L.F("Restored {0} of {1} original(s); failed: {2}.", restored.Count, total, string.Join("; ", errors)), restored);
         }
         catch (Exception ex)
         {
-            return Fail($"restore failed: {ex.Message}");
+            return Fail(L.F("restore failed: {0}", ex.Message));
         }
     }
 
@@ -853,7 +853,7 @@ public sealed class ThemeApplier
     }
 
     private string PutBackTexturesNote() =>
-        _putBackTextures == 0 ? "" : $"{_putBackTextures} background(s) came back from another firmware's originals. ";
+        _putBackTextures == 0 ? "" : L.F("{0} background(s) came back from another firmware's originals.", _putBackTextures) + " ";
 
     private string OtherFirmwarePath(string logical) => $"{_dataRoot}/{OtherFirmwareFolder}/{logical}.p5stock";
 
@@ -883,8 +883,8 @@ public sealed class ThemeApplier
         if (done.Icons + done.Sounds == 0) return left == 0 ? false : null;
         string hash = ThemePack.Hash(live.Span);
         WriteVerified(device, live.Span, hash);
-        _putBack = $"{done.Icons} icon(s) and {done.Sounds} sound(s) came back from another firmware's originals"
-            + (left > 0 ? $", {left} of a theme could not" : "") + ". ";
+        _putBack = (left > 0 ? L.F("{0} icon(s) and {1} sound(s) came back from another firmware's originals, {2} of a theme could not.", done.Icons, done.Sounds, left)
+            : L.F("{0} icon(s) and {1} sound(s) came back from another firmware's originals.", done.Icons, done.Sounds)) + " ";
         if (Stock.TryStock(logical, out string stock) && hash == stock)
         {
             string backup = $"{_dataRoot}/{BackupFolder}/{logical}";
@@ -1043,13 +1043,13 @@ public sealed class ThemeApplier
             Plan first = file.First();
             if (!_files.Exists(first.Device))
             {
-                Skipped.Add($"{first.Logical}: this console has no such file");
+                Skipped.Add(L.F("{0}: this console has no such file", first.Logical));
                 drop.UnionWith(file);
                 continue;
             }
             if (_files.Length(first.Device) is var size && size > MaxFileBytes)
             {
-                Skipped.Add($"{first.Logical}: {size / (1024 * 1024)} MB is too large for the app on this firmware");
+                Skipped.Add(L.F("{0}: {1} MB is too large for the app on this firmware", first.Logical, size / (1024 * 1024)));
                 drop.UnionWith(file);
                 continue;
             }
@@ -1071,7 +1071,7 @@ public sealed class ThemeApplier
                     }
                     catch (InvalidDataException ex)
                     {
-                        Skipped.Add($"{plan.Logical}: the theme's file could not be unpacked ({ex.Message})");
+                        Skipped.Add(L.F("{0}: the theme's file could not be unpacked ({1})", plan.Logical, ex.Message));
                         drop.Add(plan);
                         continue;
                     }
@@ -1188,7 +1188,7 @@ public sealed class ThemeApplier
             return;
         }
         RcoStock.Write(before, container.Span);
-        Skipped.Add($"{logical}: the original icons and sounds would not make it this firmware's original, so it stays as it is");
+        Skipped.Add(L.F("{0}: the original icons and sounds would not make it this firmware's original, so it stays as it is", logical));
         drop.Add(own);
     }
 
@@ -1206,14 +1206,14 @@ public sealed class ThemeApplier
             return;
         }
         int left = done.IconsLeft + done.SoundsLeft;
-        if (left > 0) Skipped.Add($"{plan.Logical}: {left} icon(s) or sound(s) of a theme could not be put back");
+        if (left > 0) Skipped.Add(L.F("{0}: {1} icon(s) or sound(s) of a theme could not be put back", plan.Logical, left));
         if (done.Icons + done.Sounds == 0)
         {
             drop.Add(plan);
             return;
         }
         NoOriginal.Remove(plan.Logical);
-        _putBack = $"{done.Icons} icon(s) and {done.Sounds} sound(s) came back from another firmware's originals. ";
+        _putBack = L.F("{0} icon(s) and {1} sound(s) came back from another firmware's originals.", done.Icons, done.Sounds) + " ";
     }
 
     private static bool IsTitleBackground(string targetPath) =>
@@ -1391,9 +1391,9 @@ public sealed class ThemeApplier
         }
         return (icons, sounds) switch
         {
-            (true, true) => "Icons and sounds change after the next restart of the console. ",
-            (true, false) => "Icons change after the next restart of the console. ",
-            (false, true) => "Sounds change after the next restart of the console. ",
+            (true, true) => L.T("Icons and sounds change after the next restart of the console.") + " ",
+            (true, false) => L.T("Icons change after the next restart of the console.") + " ",
+            (false, true) => L.T("Sounds change after the next restart of the console.") + " ",
             _ => "",
         };
     }
@@ -1415,8 +1415,8 @@ public sealed class ThemeApplier
     private string NoOriginalNote() => RestoreLimits.ResultLine(RestoreLimits.Of(NoOriginal));
 
     private string RefreshedNote() => Refreshed.Count == 0 ? "" :
-        $"{Refreshed.Count} file(s) had been replaced by a system update; that version is now their default " +
-        $"(the old backups are kept in {ReplacedFolder}). ";
+        L.F("{0} file(s) had been replaced by a system update; that version is now their default (the old backups are kept in {1}).",
+            Refreshed.Count, ReplacedFolder) + " ";
 
     /// <summary>
     /// Puts one backup back. False when the live file is gone, or was replaced by the system: then the live file
@@ -1685,7 +1685,7 @@ public sealed class ThemeApplier
                 string? own = OwnBackground(titleId);
                 if (own is null)
                 {
-                    Skipped.Add($"{titleId}: has no background of its own");
+                    Skipped.Add(L.F("{0}: has no background of its own", titleId));
                     continue;
                 }
                 AssetRoots.TryResolve(own, out string each, out _);
@@ -1725,7 +1725,7 @@ public sealed class ThemeApplier
 
         if (plans.Count == 0)
         {
-            error = Parts == ThemePart.All ? "pack has no applicable targets" : "the chosen parts of this theme have no applicable targets";
+            error = Parts == ThemePart.All ? L.T("pack has no applicable targets") : L.T("the chosen parts of this theme have no applicable targets");
             return false;
         }
 
@@ -1797,7 +1797,7 @@ public sealed class ThemeApplier
         }
         catch (Exception ex) when (ex is ThemePackException or InvalidDataException or ArgumentException or IndexOutOfRangeException)
         {
-            Skipped.Add($"{plan.Logical}: the music is at its own volume ({ex.Message})");
+            Skipped.Add(L.F("{0}: the music is at its own volume ({1})", plan.Logical, ex.Message));
             return payload;
         }
     }
@@ -1908,7 +1908,7 @@ public sealed class ThemeApplier
     }
 
     private static string NoRoom(string device, long bytes, long free) =>
-        $"not enough space for {device}: {Mib(bytes + SpaceMargin)} MiB needed, {Mib(free)} MiB free";
+        L.F("not enough space for {0}: {1} MiB needed, {2} MiB free", device, Mib(bytes + SpaceMargin), Mib(free));
 
     private static string Mib(long bytes) => (bytes / (1024.0 * 1024)).ToString("0.0", CultureInfo.InvariantCulture);
 
@@ -1995,13 +1995,13 @@ public sealed class ThemeApplier
             }
         }
 
-        string message = $"Apply failed at {failedAt}: {reason}. ";
+        string message = L.F("Apply failed at {0}: {1}.", failedAt, reason) + " ";
         if (touched.Count == 0)
-            message += "Nothing had been written yet.";
+            message += L.T("Nothing had been written yet.");
         else if (errors.Count == 0)
-            message += $"Rolled back {touched.Count} target(s) to their backups.";
+            message += L.F("Rolled back {0} target(s) to their backups.", touched.Count);
         else
-            message += $"Rollback FAILED for {string.Join(", ", stuck)}: {string.Join("; ", errors)}";
+            message += L.F("Rollback FAILED for {0}: {1}", string.Join(", ", stuck), string.Join("; ", errors));
 
         return new ApplyResult(false, message, stuck);
     }

@@ -10,16 +10,16 @@ public sealed partial class ThemeRenderer
 {
     // Up from the row of packs reaches the search chip beside "Your collection", so every footer of the row says so.
     private static readonly HintItem[] LibraryHintItems =
-        [new(PadButton.Cross, "Details"), new(PadButton.Square, "Preview"), new(PadButton.Triangle, "Sort"), new(PadButton.Options, "Reload"), new(PadButton.DPadUp, "Search")];
-    private static readonly HintItem[] LibraryEmptyHintItems = [new(PadButton.Options, "Reload")];
-    private static readonly HintItem[] LibrarySearchableEmptyHintItems = [new(PadButton.Options, "Reload"), new(PadButton.DPadUp, "Search")];
+        [new(PadButton.Cross, L.N("Details")), new(PadButton.Square, L.N("Preview")), new(PadButton.Triangle, L.N("Sort")), new(PadButton.Options, L.N("Reload")), new(PadButton.DPadUp, L.N("Search"))];
+    private static readonly HintItem[] LibraryEmptyHintItems = [new(PadButton.Options, L.N("Reload"))];
+    private static readonly HintItem[] LibrarySearchableEmptyHintItems = [new(PadButton.Options, L.N("Reload")), new(PadButton.DPadUp, L.N("Search"))];
     private static readonly HintItem[] LookCardHintItems =
-        [new(PadButton.Cross, "Save as theme"), new(PadButton.Triangle, "Sort"), new(PadButton.Options, "Reload"), new(PadButton.DPadUp, "Search")];
+        [new(PadButton.Cross, L.N("Save as theme")), new(PadButton.Triangle, L.N("Sort")), new(PadButton.Options, L.N("Reload")), new(PadButton.DPadUp, L.N("Search"))];
     // With the search chip focused: X opens the keyboard, or takes the term off when there is one; Circle goes back to the packs.
     private static readonly HintItem[] LibrarySearchHintItems =
-        [new(PadButton.Cross, "Search"), new(PadButton.Triangle, "Sort"), new(PadButton.Options, "Reload"), new(PadButton.Circle, "Back")];
+        [new(PadButton.Cross, L.N("Search")), new(PadButton.Triangle, L.N("Sort")), new(PadButton.Options, L.N("Reload")), new(PadButton.Circle, L.N("Back"))];
     private static readonly HintItem[] LibraryClearHintItems =
-        [new(PadButton.Cross, "Clear search"), new(PadButton.Triangle, "Sort"), new(PadButton.Options, "Reload"), new(PadButton.Circle, "Back")];
+        [new(PadButton.Cross, L.N("Clear search")), new(PadButton.Triangle, L.N("Sort")), new(PadButton.Options, L.N("Reload")), new(PadButton.Circle, L.N("Back"))];
 
     /// <summary>
     /// The footer hints of the library: those of the avatar row while it has the focus; with no theme there is nothing to open or
@@ -203,8 +203,8 @@ public sealed partial class ThemeRenderer
         int titleTop = descriptionTop - 2 - hero.Title.Count * hero.TitleFont.LineHeight;
         int eyebrowTop = titleTop - 8 - EyebrowHeight;
 
-        if (IsApplied(entry)) Badge(s, "Applied", Theme.SafeX, eyebrowTop, Theme.Success);
-        else DrawLeft(_small, s, "YOUR LIBRARY", Theme.SafeX, eyebrowTop + (EyebrowHeight - _small.LineHeight) / 2, Accent);
+        if (IsApplied(entry)) Badge(s, L.T("Applied"), Theme.SafeX, eyebrowTop, Theme.Success);
+        else DrawLeft(_small, s, L.T("YOUR LIBRARY"), Theme.SafeX, eyebrowTop + (EyebrowHeight - _small.LineHeight) / 2, Accent);
         for (int i = 0; i < hero.Title.Count; i++)
             DrawLeft(hero.TitleFont, s, hero.Title[i], Theme.SafeX - (hero.TitleFont == _title ? TitleOptical : 0), titleTop + i * hero.TitleFont.LineHeight, White);
         for (int i = 0; i < hero.Description.Count; i++)
@@ -212,8 +212,8 @@ public sealed partial class ThemeRenderer
         ClipLeft(_small, s, hero.Contents, Theme.SafeX, metaY, Muted, HeroWidth);
         ClipLeft(_small, s, hero.Meta, Theme.SafeX, metaY + MetaLine, Muted, HeroWidth);
 
-        int primary = PillButton(s, Theme.SafeX, buttonsY, "View theme", true);
-        GlassPill(s, Theme.SafeX + primary + 16, buttonsY, "Preview", PadButton.Square);
+        int primary = PillButton(s, Theme.SafeX, buttonsY, L.T("View theme"), true);
+        GlassPill(s, Theme.SafeX + primary + 16, buttonsY, L.T("Preview"), PadButton.Square);
     }
 
     // The hero of the "Save current look" card: what saving does, and which themes with which parts go into the mix.
@@ -223,11 +223,11 @@ public sealed partial class ThemeRenderer
         if (!ReferenceEquals(look, _lookFor))
         {
             _lookFor = look;
-            _lookDescription = _body.Wrap("Keeps what the console shows now as one theme in your library, to apply again or preview later.", HeroTextWidth, 2);
+            _lookDescription = _body.Wrap(L.T("Keeps what the console shows now as one theme in your library, to apply again or preview later."), HeroTextWidth, 2);
             var names = new List<string>(look.Count);
             for (int i = look.Count - 1; i >= 0; i--) names.Add(look[i].Name);   // the top layer first
             _lookContents = string.Join("  ·  ", names);
-            _lookMeta = Plural(look.Count, "theme") + " combined";
+            _lookMeta = L.P(look.Count, "{0} theme combined", "{0} themes combined");
         }
         int buttonsY = HeroButtonsY + enter;
         int metaY = buttonsY - 20 - 2 * MetaLine;
@@ -235,13 +235,13 @@ public sealed partial class ThemeRenderer
         int titleTop = descriptionTop - 2 - _title.LineHeight;
         int eyebrowTop = titleTop - 8 - EyebrowHeight;
 
-        DrawLeft(_small, s, "YOUR LOOK", Theme.SafeX, eyebrowTop + (EyebrowHeight - _small.LineHeight) / 2, Accent);
-        DrawLeft(_title, s, "Save current look", Theme.SafeX - TitleOptical, titleTop, White);
+        DrawLeft(_small, s, L.T("YOUR LOOK"), Theme.SafeX, eyebrowTop + (EyebrowHeight - _small.LineHeight) / 2, Accent);
+        DrawLeft(_title, s, L.T("Save current look"), Theme.SafeX - TitleOptical, titleTop, White);
         for (int i = 0; i < _lookDescription.Count; i++)
             DrawLeft(_body, s, _lookDescription[i], Theme.SafeX, descriptionTop + i * _body.LineHeight, Muted);
         ClipLeft(_small, s, _lookContents, Theme.SafeX, metaY, Muted, HeroWidth);
         ClipLeft(_small, s, _lookMeta, Theme.SafeX, metaY + MetaLine, Muted, HeroWidth);
-        PillButton(s, Theme.SafeX, buttonsY, "Save as theme", true);
+        PillButton(s, Theme.SafeX, buttonsY, L.T("Save as theme"), true);
     }
 
     // With no theme there is nothing to act on, so the message is centred and names the tabs that fill the library.
@@ -250,9 +250,9 @@ public sealed partial class ThemeRenderer
         IReadOnlyList<string> text = EmptyLibraryText();
         const int centre = Theme.ScreenWidth / 2;
         int top = 296 + enter;
-        DrawMid(_small, s, "YOUR LIBRARY", centre, top, Accent);
+        DrawMid(_small, s, L.T("YOUR LIBRARY"), centre, top, Accent);
         top += _small.LineHeight + 8;
-        DrawMid(_screenHeading, s, "No themes yet", centre, top, White);
+        DrawMid(_screenHeading, s, L.T("No themes yet"), centre, top, White);
         top += _screenHeading.LineHeight + 12;
         for (int i = 0; i < text.Count; i++)   // indexed: a foreach over the interface allocates every frame
         {
@@ -268,14 +268,14 @@ public sealed partial class ThemeRenderer
         {
             _noMatchFor = browser.LibraryQuery;
             _noMatchTotal = browser.LibraryTotal;
-            _noMatchText = _body.Wrap("No theme in your library has “" + _noMatchFor + "” in its name, author or description. "
-                + "Press X on the search chip to see all " + Plural(browser.LibraryTotal, "theme") + " again.", 760, 3);
+            _noMatchText = _body.Wrap(L.F("No theme in your library has “{0}” in its name, author or description.", _noMatchFor) + " "
+                + L.P(browser.LibraryTotal, "Press X on the search chip to see all {0} theme again.", "Press X on the search chip to see all {0} themes again."), 760, 3);
         }
         const int centre = Theme.ScreenWidth / 2;
         int top = 296 + enter;
-        DrawMid(_small, s, "YOUR LIBRARY", centre, top, Accent);
+        DrawMid(_small, s, L.T("YOUR LIBRARY"), centre, top, Accent);
         top += _small.LineHeight + 8;
-        DrawMid(_screenHeading, s, "No matching themes", centre, top, White);
+        DrawMid(_screenHeading, s, L.T("No matching themes"), centre, top, White);
         top += _screenHeading.LineHeight + 12;
         for (int i = 0; i < _noMatchText.Count; i++)
         {
@@ -293,7 +293,7 @@ public sealed partial class ThemeRenderer
         int collectionTop = CollectionTop - lift, cardY = CardY - lift, cardTitleY = CardTitleY - lift, clipTop = RowClipTop - lift;
         // "Your collection" and its count share one baseline.
         int baseline = collectionTop + Ascent(_heading);
-        DrawLeft(_heading, s, "Your collection", Theme.SafeX, collectionTop, White);
+        DrawLeft(_heading, s, L.T("Your collection"), Theme.SafeX, collectionTop, White);
         if (_countFor != entries.Count || _countSort != LibrarySort || _countQuery != browser.LibraryQuery)
         {
             _countFor = entries.Count;
@@ -303,7 +303,7 @@ public sealed partial class ThemeRenderer
             _countText = Plural(entries.Count, "theme") + (filtering ? "  ·  “" + browser.LibraryQuery + "”" : "")
                 + (entries.Count > 1 ? "  ·  " + LibraryOrder.Label(LibrarySort) : "");
         }
-        DrawLeft(_small, s, _countText, Theme.SafeX + _heading.MeasureText("Your collection") + 16, baseline - Ascent(_small), Muted);
+        DrawLeft(_small, s, _countText, Theme.SafeX + _heading.MeasureText(L.T("Your collection")) + 16, baseline - Ascent(_small), Muted);
         if (browser.LibrarySearchAvailable) DrawLibraryChip(s, browser, collectionTop);
 
         // Scroll: the focused card stays the third one when the row is long enough (and the row never scrolls past
@@ -341,7 +341,7 @@ public sealed partial class ThemeRenderer
             {
                 int fx = lx - (FocusW - CardW) / 2, fy = ly - (FocusH - CardH) / 2;
                 CardPicture(entry, true).Draw(row, fx, fy);
-                if (IsApplied(entry)) Badge(row, "Applied", fx + 16, fy + 16, Theme.Success);
+                if (IsApplied(entry)) Badge(row, L.T("Applied"), fx + 16, fy + 16, Theme.Success);
                 Paint.FocusRing(row, fx, fy, FocusW, FocusH, Theme.RadiusCard);
             }
             else
@@ -349,7 +349,7 @@ public sealed partial class ThemeRenderer
                 // The selected pack stays bright while the avatars have the focus, so the row still says where it will come back to.
                 bool current = i == selected && !lookFocused;
                 CardPicture(entry, false, dimmed: !current).Draw(row, lx, ly);
-                if (IsApplied(entry)) Badge(row, "Applied", lx + 12, ly + 12, Theme.Success);
+                if (IsApplied(entry)) Badge(row, L.T("Applied"), lx + 12, ly + 12, Theme.Success);
                 focused = current;
             }
             ClipLeft(_body, row, entry.Manifest.Name, lx, titleY, focused ? White : Muted, CardW);
@@ -379,8 +379,8 @@ public sealed partial class ThemeRenderer
         float cx = x + CardW / 2f, cy = y + 68f;
         Paint.Line(row, cx - 14f, cy, cx + 14f, cy, 3f, Muted);
         Paint.Line(row, cx, cy - 14f, cx, cy + 14f, 3f, Muted);
-        DrawMid(_small, row, "Import from USB", x + CardW / 2, y + 112, Muted);
-        ClipLeft(_body, row, "Add themes", x, titleY, Muted, CardW);
+        DrawMid(_small, row, L.T("Import from USB"), x + CardW / 2, y + 112, Muted);
+        ClipLeft(_body, row, L.T("Add themes"), x, titleY, Muted, CardW);
     }
 
     // The card that saves the look: two stacked frames for the themes it combines. Focused, it grows like a pack's card.
@@ -395,9 +395,9 @@ public sealed partial class ThemeRenderer
         Paint.StrokeRoundedRect(row, (int)cx - 30, (int)cy - 26, 48, 36, 6, 2, ink);
         Paint.FillRoundedRect(row, (int)cx - 18, (int)cy - 14, 48, 36, 6, AddCardInk);
         Paint.StrokeRoundedRect(row, (int)cx - 18, (int)cy - 14, 48, 36, 6, 2, ink);
-        DrawMid(_small, row, "Save current look", fx + w / 2, fy + h * 112 / CardH, ink);
+        DrawMid(_small, row, L.T("Save current look"), fx + w / 2, fy + h * 112 / CardH, ink);
         if (focused) Paint.FocusRing(row, fx, fy, w, h, Theme.RadiusCard);
-        ClipLeft(_body, row, "Your look", x, titleY, focused ? White : Muted, CardW);
+        ClipLeft(_body, row, L.T("Your look"), x, titleY, focused ? White : Muted, CardW);
     }
 
     private CachedImage CardPicture(ThemeLibraryEntry entry, bool focused, bool dimmed = true)

@@ -110,7 +110,7 @@ public sealed partial class ThemeRenderer
 
         if (browser.PreviewScene == PreviewScene.Home) DrawHomeRow(s, browser.PreviewTab, tiles, focus);
         else DrawControlCentre(s, model, Math.Clamp(browser.PreviewButton, 0, model.Controls.Count - 1));
-        DrawHomeName(s, 0, selected?.Manifest.Name ?? "Theme preview");
+        DrawHomeName(s, 0, selected?.Manifest.Name ?? L.T("Theme preview"));
         HintBar(s, PreviewHints(browser, model), Theme.ContentRight, Theme.FooterY + (Theme.FooterHeight - _small.LineHeight) / 2);
     }
 
@@ -129,11 +129,11 @@ public sealed partial class ThemeRenderer
             {
                 var hints = new List<HintItem>(4)
                 {
-                    new(PadButton.Cross, "Hide overlay"),
-                    new(PadButton.Triangle, scene == 0 ? "Control centre" : "Home screen"),
+                    new(PadButton.Cross, L.N("Hide overlay")),
+                    new(PadButton.Triangle, scene == 0 ? L.N("Control centre") : L.N("Home screen")),
                 };
-                if (music > 0) hints.Add(new(PadButton.Square, music == 2 ? "Stop music" : "Music"));
-                hints.Add(new(PadButton.Circle, "Back"));
+                if (music > 0) hints.Add(new(PadButton.Square, music == 2 ? L.N("Stop music") : L.N("Music")));
+                hints.Add(new(PadButton.Circle, L.N("Back")));
                 sets[scene * 3 + music] = [.. hints];
             }
         return sets;
@@ -332,11 +332,11 @@ public sealed partial class ThemeRenderer
     private void DrawHomeRow(Surface s, PreviewTab tab, IReadOnlyList<PreviewTile> tiles, int focus)
     {
         // The sections: the open one white with its underline, the other muted; L1 and R1 switch.
-        int gamesWidth = _heading.MeasureText("Games"), mediaWidth = _heading.MeasureText("Media");
+        int gamesWidth = _heading.MeasureText(L.T("Games")), mediaWidth = _heading.MeasureText(L.T("Media"));
         bool games = tab == PreviewTab.Games;
-        DrawLeft(_heading, s, "Games", Theme.SafeX, HomeLabelY, games ? White : Muted);
+        DrawLeft(_heading, s, L.T("Games"), Theme.SafeX, HomeLabelY, games ? White : Muted);
         int mediaX = Theme.SafeX + gamesWidth + 40;
-        DrawLeft(_heading, s, "Media", mediaX, HomeLabelY, games ? Muted : White);
+        DrawLeft(_heading, s, L.T("Media"), mediaX, HomeLabelY, games ? Muted : White);
         Paint.Capsule(s, games ? Theme.SafeX : mediaX, HomeLabelY + _heading.LineHeight + 4, (games ? gamesWidth : mediaWidth) - 8, 4, White);
         int glyphY = HomeLabelY + (_heading.LineHeight - GlyphSize) / 2;
         int hintX = mediaX + mediaWidth + 40;
@@ -363,7 +363,7 @@ public sealed partial class ThemeRenderer
 
         // The focused tile's name under it, centred on the ring but kept between the margins, on a dark pill so it holds on a
         // bright picture (the cap's wash has faded out by this row).
-        string name = tiles[focus].Name;
+        string name = L.T(tiles[focus].Name);
         int width = _body.MeasureText(name);
         int nameX = Math.Clamp(ringX + HomeTile / 2 - width / 2, Theme.SafeX, Theme.ContentRight - width);
         int nameY = HomeTilesY + HomeTile + 24;
@@ -440,7 +440,7 @@ public sealed partial class ThemeRenderer
 
     private void DrawControlCentre(Surface s, PreviewModel model, int focus)
     {
-        DrawLeft(_heading, s, "Control centre", Theme.SafeX, HomeLabelY, White);
+        DrawLeft(_heading, s, L.T("Control centre"), Theme.SafeX, HomeLabelY, White);
         Paint.Panel(s, Theme.SafeX, CcPanelY, Theme.ContentWidth, CcPanelHeight);
         for (int i = 0; i < model.Controls.Count; i++)
         {
@@ -453,7 +453,7 @@ public sealed partial class ThemeRenderer
         }
         float fx = Theme.SafeX + focus * CcPitch + CcPitch / 2f;
         Paint.FocusRing(s, (int)(fx - CcDisc / 2f), CcDiscY, CcDisc, CcDisc, CcDisc / 2);
-        string name = model.Controls[focus].Name;
+        string name = L.T(model.Controls[focus].Name);
         DrawMid(_small, s, name, (int)fx, CcDiscY + CcDisc + 16, White);
     }
 
@@ -556,7 +556,7 @@ public sealed partial class ThemeRenderer
         int top = Theme.ContentBottom - lines.Count * font.LineHeight - origin;
         for (int i = 0; i < lines.Count; i++)
             DrawLeft(font, s, lines[i], Theme.SafeX - (font == _title ? HomeTitleOptical : 0), top + i * font.LineHeight, White);
-        DrawLeft(_small, s, "PREVIEW", Theme.SafeX, top - 44, Accent);
+        DrawLeft(_small, s, L.T("PREVIEW"), Theme.SafeX, top - 44, Accent);
     }
 
     private string? _nameFor;

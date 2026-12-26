@@ -97,6 +97,7 @@ public class HelperPathsTests
     [Theory]
     [InlineData("eboot.bin", true)]
     [InlineData("sce_sys/prospero-themes/blue-hour.p5theme", true)]
+    [InlineData("sce_sys/prospero-themes/lang/pt-BR.json", true)]
     [InlineData("a_b-c.d", true)]
     [InlineData("", false)]
     [InlineData("/eboot.bin", false)]

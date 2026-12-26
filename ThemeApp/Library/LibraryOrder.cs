@@ -17,7 +17,7 @@ public static class LibraryOrder
     public const string AddedPath = "/data/prospero-themes/library/added.json";
 
     /// <summary>How the library names the order, next to its count.</summary>
-    public static string Label(LibrarySort sort) => sort == LibrarySort.Newest ? "Newest first" : "A to Z";
+    public static string Label(LibrarySort sort) => sort == LibrarySort.Newest ? L.T("Newest first") : L.T("A to Z");
 
     /// <summary>
     /// The entries in display order. The first entry whose manifest id is <paramref name="appliedId"/> leads; the rest

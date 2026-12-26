@@ -37,6 +37,9 @@ public sealed class AtlasFont : ITextFont
         _alpha = data.AsSpan(pixelOffset).ToArray();
     }
 
+    /// <summary>Told every text that is cut with "…"; set by the tests that check the translations for length, null in the app.</summary>
+    internal static Action<string>? Cut = null;
+
     public bool HasGlyph(int codepoint) => codepoint <= char.MaxValue && _glyphs.ContainsKey((char)codepoint);
     private Glyph Get(char c) => _glyphs.TryGetValue(c, out var glyph) ? glyph : _glyphs['?'];
 
@@ -129,6 +132,7 @@ public sealed class AtlasFont : ITextFont
         }
         if (full)
         {
+            Cut?.Invoke(text);
             lines.RemoveRange(maxLines, lines.Count - maxLines);
             lines[maxLines - 1] = WithEllipsis(lines[maxLines - 1], maxWidth);
         }
@@ -154,6 +158,7 @@ public sealed class AtlasFont : ITextFont
             width += Get(text[length++]).Advance;
         if (length < text.Length && length > 0)
         {
+            Cut?.Invoke(text);
             int dots = Get('…').Advance;
             while (length > 0 && width + dots > maxWidth) width -= Get(text[--length]).Advance;
             DrawText(surface, text.AsSpan(0, length), x, y, color);

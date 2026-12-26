@@ -147,6 +147,10 @@ internal sealed class ThemeApp : ProsperoApp
         // The store's card pictures are JPEGs.
         try { SystemModule.Load(SystemModuleId.JpegDec); _jpegAvailable = true; }
         catch { _jpegAvailable = false; }
+        // The console's language until settings.json is read, which may name another (ApplyLanguage).
+        try { _systemLanguage = L.CodeOf(SharpProspero.Platform.SystemParameters.Language); }
+        catch { _systemLanguage = L.English; }
+        ApplyLanguage();
         _renderer = new ThemeRenderer(name => FileSystem.ReadAllBytes(DeviceThemeLibrary.AssetRoot + "/" + name), DecodeCover);
         // The queue's own set of waiting ids, which the cards' "Queued" badges read (it is never replaced).
         _renderer.CommunityQueued = _downloadQueue.PendingIds;
@@ -172,6 +176,8 @@ internal sealed class ThemeApp : ProsperoApp
         _renderer.SoundVolume = _settings.SoundVolume;
         _renderer.MusicVolume = _settings.MusicVolume;
         _renderer.LibrarySort = _settings.LibrarySort;
+        _renderer.LanguageChoice = L.IndexOf(_settings.Language);
+        if (_settings.Language.Length > 0) ApplyLanguage();
         _browser.SetCommunityHideAi(_settings.HideAi);
         try { _firmware = SharpProspero.Platform.SystemInfo.SystemSoftwareVersion; }
         catch { _firmware = null; }
@@ -218,7 +224,36 @@ internal sealed class ThemeApp : ProsperoApp
         _renderer.AvatarStoreLiked = _avatarLiked;
         _avatarScanAfterWork = true;
         StartWork(DeviceThemeLibrary.Scan);
-        if (dataProblem is not null) _renderer.Notify("Can’t use " + AppData.Root + ": " + dataProblem, NoticeLevel.Error);
+        if (dataProblem is not null) _renderer.Notify(L.F("Can’t use {0}: {1}", AppData.Root, dataProblem), NoticeLevel.Error);
+    }
+
+    // The language of the console, a code of L.Languages.
+    private string _systemLanguage = L.English;
+
+    /// <summary>Makes the chosen language the active one, or the console's when none is chosen. Its file is read once, here.</summary>
+    private void ApplyLanguage() => L.Use(_settings is { Language.Length: > 0 } ? _settings.Language : _systemLanguage,
+        code => FileSystem.ReadAllText(DeviceThemeLibrary.AssetRoot + "/lang/" + code + ".json"));
+
+    /// <summary>System → Language: the next or previous one, shown at once and kept in settings.json.</summary>
+    private void ChangeLanguage(int step)
+    {
+        _settings = _settings with { Language = AppSettings.StepLanguage(_settings.Language, step) };
+        _renderer.LanguageChoice = L.IndexOf(_settings.Language);
+        ApplyLanguage();
+        // Texts made here and kept by the renderer; everything else it makes again by itself (L.Version).
+        ShowAppUpdate();
+        if (_reapply is { } plan && _firmware is not null) _renderer.ReapplyText = SystemUpdate.Text(plan, _firmware);
+        _renderer.LibraryStatus = "";
+        // An empty list's state text: the tab asks the store again when it is opened.
+        if (!_busy && _community.Count == 0) _renderer.CommunityStatus = "";
+        if (!_busy && _avatarStore.Count == 0) _renderer.AvatarStoreStatus = "";
+        try { WriteSettings(); }
+        catch (Exception ex)
+        {
+            _renderer.Notify(L.F("Setting not saved: {0}", ex.Message), NoticeLevel.Error);
+            return;
+        }
+        if (!_busy) _renderer.ClearNotice();
     }
 
     private PixelBuffer DecodeCover(byte[] bytes)
@@ -358,15 +393,15 @@ internal sealed class ThemeApp : ProsperoApp
         string name = LookPack.NextName(_library.Select(e => e.Manifest.Name));
         var saved = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (ThemeLibraryEntry entry in _library) saved.TryAdd(entry.Manifest.Id, entry.Manifest.Name);
-        _renderer.Notify("Saving your look…", NoticeLevel.Info);
+        _renderer.Notify(L.T("Saving your look…"), NoticeLevel.Info);
         StartWork(() =>
         {
             LookPack.Mix mix = LookPack.Build(look, layer => ThemeArchive.Open(AppData.Files.ReadAllBytes(layer.Pack)), name);
             _focusAfterScan = mix.Manifest.Id;
             if (saved.TryGetValue(mix.Manifest.Id, out string? existing))
-                return DeviceThemeLibrary.Scan() with { Message = "This look is already in your library as “" + existing + "”." };
+                return DeviceThemeLibrary.Scan() with { Message = L.F("This look is already in your library as “{0}”.", existing) };
             DeviceThemeLibrary.AddToLibrary(mix.Archive, name);
-            return DeviceThemeLibrary.Scan() with { Message = "Saved your look as “" + name + "” in your library." };
+            return DeviceThemeLibrary.Scan() with { Message = L.F("Saved your look as “{0}” in your library.", name) };
         }, notify: true);
     }
 
@@ -401,10 +436,10 @@ internal sealed class ThemeApp : ProsperoApp
                 Progress = new WorkProgress(this, busyText), SourcePath = layer.Pack, UiSoundVolume = _settings.SoundVolume / 100.0, MusicVolume = _settings.MusicVolume / 100.0,
             };
             result = applier.Apply(ThemeArchive.Open(AppData.Files.ReadAllBytes(layer.Pack)));
-            if (!result.Success) return new ApplyResult(false, "“" + layer.Name + "”: " + result.Message, result.Written);
+            if (!result.Success) return new ApplyResult(false, L.F("“{0}”", layer.Name) + ": " + result.Message, result.Written);
         }
-        string gone = plan.Missing.Count == 0 ? "" : " Left out, no longer in the library: " + string.Join(", ", plan.Missing) + ".";
-        string count = plan.Layers.Count > 1 ? "Applied " + plan.Layers.Count + " themes again. " : "";
+        string gone = plan.Missing.Count == 0 ? "" : " " + L.F("Left out, no longer in the library: {0}.", string.Join(", ", plan.Missing));
+        string count = plan.Layers.Count > 1 ? L.F("Applied {0} themes again.", plan.Layers.Count) + " " : "";
         return new ApplyResult(true, count + result!.Message + gone, result.Written);
     }
 
@@ -535,7 +570,7 @@ internal sealed class ThemeApp : ProsperoApp
     }
 
     /// <summary>A press that needs the app idle came while a job runs.</summary>
-    private void Wait() => _renderer.Notify("Please wait…", NoticeLevel.Info);
+    private void Wait() => _renderer.Notify(L.T("Please wait…"), NoticeLevel.Info);
 
     /// <summary>
     /// Runs a system-changing job on the worker: starts ThemeHelper if it is not running yet, then hands the
@@ -647,8 +682,8 @@ internal sealed class ThemeApp : ProsperoApp
             if (index > 1 && now - _last < MinGapMs) return;
             _last = now;
             // "Restoring defaults… 3 of 12", not "Restoring defaults… Restoring 3 of 12".
-            string label = busyText.StartsWith(step, StringComparison.Ordinal) ? "" : step + " ";
-            string text = busyText + " " + label + index + " of " + total;
+            string label = busyText.StartsWith(step, StringComparison.Ordinal) ? "" : L.T(step) + " ";
+            string text = L.T(busyText) + " " + label + L.F("{0} of {1}", index, total);
             float fraction = total > 0 ? (index - 1f) / total : 0f;
             // Ignored once the job's result is in: it is posted after the last report, but a toast must not come back.
             app._results.Post(() => { if (app._busy) app._renderer.ShowProgress(text, fraction); });
@@ -665,7 +700,7 @@ internal sealed class ThemeApp : ProsperoApp
         if (_fitChecking)
         {
             _afterFit = () => StartHelperWork(busyText, needsHelper, work, offerRestart, holdResult, after);
-            _renderer.Notify(busyText, NoticeLevel.Info);
+            _renderer.Notify(L.T(busyText), NoticeLevel.Info);
             return;
         }
         if (_busy) { Wait(); return; }
@@ -673,13 +708,13 @@ internal sealed class ThemeApp : ProsperoApp
         // (old) program does not expect.
         if (_installedVersion is not null && needsHelper)
         {
-            _renderer.Notify("Prospero Themes was updated. Close the app and start it again first.", NoticeLevel.Info);
+            _renderer.Notify(L.T("Prospero Themes was updated. Close the app and start it again first."), NoticeLevel.Info);
             return;
         }
         _busy = true;
         _renderer.Busy = true;
         _renderer.Status = busyText;
-        _renderer.Notify(busyText, NoticeLevel.Info);
+        _renderer.Notify(L.T(busyText), NoticeLevel.Info);
         _worker = new Thread(() =>
         {
             string message, status;
@@ -691,7 +726,7 @@ internal sealed class ThemeApp : ProsperoApp
                 string? helperProblem = ThemeHelperClient.EnsureRunning();
                 if (helperProblem is not null && needsHelper)
                 {
-                    (status, message) = ("Helper not ready", helperProblem);
+                    (status, message) = ("Helper not ready", ThemeHelperClient.Shown(helperProblem));
                 }
                 else
                 {
@@ -783,14 +818,15 @@ internal sealed class ThemeApp : ProsperoApp
             case ThemeAction.ToggleBackgroundScope: ToggleBackgroundScope(); break;
             case ThemeAction.ToggleEarlierThemes: ToggleEarlierThemes(); break;
             case ThemeAction.ToggleSounds: ToggleSounds(); break;
+            case ThemeAction.ChangeLanguage: ChangeLanguage(_browser.LanguageStep); break;
             case ThemeAction.ChangeSoundVolume: ChangeSoundVolume(_browser.SoundVolumeStep); break;
             case ThemeAction.ChangeMusicVolume: ChangeMusicVolume(_browser.SoundVolumeStep); break;
             case ThemeAction.AskSoundVolume:
                 if (LookHasSounds()) _browser.AskSoundVolume();
-                else _renderer.Notify("Your look has no theme music or sounds. The volume counts for the next theme with them.", NoticeLevel.Info);
+                else _renderer.Notify(L.T("Your look has no theme music or sounds. The volume counts for the next theme with them."), NoticeLevel.Info);
                 break;
             case ThemeAction.ApplySoundVolume when _look is { } volumeLook && SystemUpdate.FromLook(volumeLook, _library) is { } volumePlan:
-                StartHelperWork("Applying your look again…", needsHelper: true, _ => ReapplyLook(volumePlan, "Applying your look again…"));
+                StartHelperWork(L.N("Applying your look again…"), needsHelper: true, _ => ReapplyLook(volumePlan, L.N("Applying your look again…")));
                 break;
             case ThemeAction.ToggleLibrarySort: ToggleLibrarySort(); break;
             case ThemeAction.LibraryFilter: FilterLibrary(); break;
@@ -809,32 +845,32 @@ internal sealed class ThemeApp : ProsperoApp
                 // uses it even when settings.json cannot be written; only the next start would not know it.
                 if (_browser.ApplyAsksScope) SetBackgroundScope(_browser.ApplyAllApps);
                 string path = _entries[_browser.Selected].Path;
-                StartSystemWork("Applying theme…", applier => applier.Apply(ThemeArchive.Open(AppData.Files.ReadAllBytes(path))), _browser.ApplyParts, path);
+                StartSystemWork(L.N("Applying theme…"), applier => applier.Apply(ThemeArchive.Open(AppData.Files.ReadAllBytes(path))), _browser.ApplyParts, path);
                 break;
             case ThemeAction.Reapply when _reapply is { } plan:
                 _reapply = null;
-                StartHelperWork("Applying your theme again…", needsHelper: true, _ => ReapplyLook(plan, "Applying your theme again…"));
+                StartHelperWork(L.N("Applying your theme again…"), needsHelper: true, _ => ReapplyLook(plan, L.N("Applying your theme again…")));
                 break;
             case ThemeAction.ReapplyLater: SkipReapply(); break;
             case ThemeAction.RestartShell when _shellBackups is { } backups:
                 _shellBackups = null;
                 bool avatarRestart = _avatarRestart;
                 // The home screen is in front meanwhile, so the result waits for the user to come back and press a button.
-                StartHelperWork("Restarting the home screen…", needsHelper: true, _ => RestartShell(backups, avatarRestart), offerRestart: false, holdResult: true);
+                StartHelperWork(L.N("Restarting the home screen…"), needsHelper: true, _ => RestartShell(backups, avatarRestart), offerRestart: false, holdResult: true);
                 break;
             case ThemeAction.AvatarApply when SelectedAvatar() is { } avatar:
                 string avatarPath = avatar.Path;
-                StartAvatarJob("Setting your profile picture…",
+                StartAvatarJob(L.N("Setting your profile picture…"),
                     user => AvatarApplier.Apply(AvatarPack.Open(AppData.Files.ReadAllBytes(avatarPath)), user, new HelperAvatarFiles(), AppData.Files));
                 break;
             case ThemeAction.AvatarReset:
-                StartAvatarJob("Putting back the console picture…", user => AvatarApplier.Reset(user, new HelperAvatarFiles(), AppData.Files));
+                StartAvatarJob(L.N("Putting back the console picture…"), user => AvatarApplier.Reset(user, new HelperAvatarFiles(), AppData.Files));
                 break;
             case ThemeAction.AvatarRemove when SelectedAvatar() is { } removedAvatar:
                 StartAvatarScan(() =>
                 {
                     AvatarLibrary.Remove(AppData.Files, removedAvatar.Path);
-                    return "Removed “" + removedAvatar.Tile.Name + "” from your avatars.";
+                    return L.F("Removed “{0}” from your avatars.", removedAvatar.Tile.Name);
                 });
                 break;
             case ThemeAction.SaveLook when _look is { Count: > 1 } look: SaveLook(look); break;
@@ -842,7 +878,7 @@ internal sealed class ThemeApp : ProsperoApp
                 ThemePart restoreParts = _browser.RestoreParts;
                 StockCatalog restoreStock = _stock;
                 SpareResult? spare = null;   // set on the worker, read once the result is posted
-                StartSystemWork("Restoring defaults…", applier =>
+                StartSystemWork(L.N("Restoring defaults…"), applier =>
                 {
                     (ApplyResult result, spare) = SpareOriginals.Restore(applier, restoreStock, restoreParts, new SpareSystem(), DeviceThemeLibrary.BundledOriginals);
                     return result;
@@ -858,7 +894,7 @@ internal sealed class ThemeApp : ProsperoApp
                 RememberReportAsked();   // a report sent or saved by hand answers the question too
                 // "Save and send" also gives it to the store; without a store address it is only saved.
                 string? reportStore = _browser.SendReport ? _settings.StoreUrl : null;
-                StartHelperWork(reportStore is null ? "Saving firmware report…" : "Sending firmware report…", needsHelper: false,
+                StartHelperWork(reportStore is null ? L.N("Saving firmware report…") : L.N("Sending firmware report…"), needsHelper: false,
                     problem => SaveFirmwareReport(problem, reportStore));
                 break;
             case ThemeAction.CommunityRefresh: StartCommunityList(); break;
@@ -893,20 +929,20 @@ internal sealed class ThemeApp : ProsperoApp
         var (restarts, restored) = ThemeHelperClient.RestartShell(backups);
         // A profile picture has no backups for the helper to put back (avatar), so only the restart itself can go wrong.
         if (avatar && restarts is > 0 and < ThemeHelperClient.ShellLoopRestarts)
-            return new ApplyResult(true, "The home screen restarted with the profile picture.", []);
+            return new ApplyResult(true, L.T("The home screen restarted with the profile picture."), []);
         if (avatar && restarts == 0)
-            return new ApplyResult(false, "The home screen did not restart. The profile picture changes after the next restart of the console.", []);
+            return new ApplyResult(false, L.T("The home screen did not restart. The profile picture changes after the next restart of the console."), []);
         if (restored > 0)
         {
             ApplyResult back = new ThemeApplier(new HelperDeviceFiles(), HelperDeviceFiles.UnixSeconds) { Firmware = _firmware, Stock = _stock }
                 .RestoreOriginals(ThemePart.Icons | ThemePart.Tiles | ThemePart.Sounds);
-            return back with { Success = false, Message = "The home screen kept crashing with this theme, so the original icons and sounds were put back. " + back.Message };
+            return back with { Success = false, Message = L.T("The home screen kept crashing with this theme, so the original icons and sounds were put back.") + " " + back.Message };
         }
         if (restarts >= ThemeHelperClient.ShellLoopRestarts)
-            return new ApplyResult(false, "The home screen keeps crashing. Please restart the console; if it goes on, restore the defaults.", []);
+            return new ApplyResult(false, L.T("The home screen keeps crashing. Please restart the console; if it goes on, restore the defaults."), []);
         return restarts > 0
-            ? new ApplyResult(true, "The home screen restarted with the new icons and sounds.", [])
-            : new ApplyResult(false, "The home screen did not restart. The new icons and sounds show after the next restart of the console.", []);
+            ? new ApplyResult(true, L.T("The home screen restarted with the new icons and sounds."), [])
+            : new ApplyResult(false, L.T("The home screen did not restart. The new icons and sounds show after the next restart of the console."), []);
     }
 
     /// <summary>
@@ -942,18 +978,18 @@ internal sealed class ThemeApp : ProsperoApp
             if (FileSystem.Exists("/mnt/usb0"))
             {
                 FileSystem.WriteAllBytes("/mnt/usb0/" + name, report);
-                where += " and on the USB drive";
+                where = L.F("{0} and on the USB drive", where);
             }
         }
         catch { /* the copy in /data is enough */ }
-        string helper = helperProblem is null ? "" : " The theme helper did not start; the report says why.";
+        string helper = helperProblem is null ? "" : " " + L.T("The theme helper did not start; the report says why.");
         // The backups were made from another tool's theme: such a report shows no originals.
         if (looksThemed.Count > 0)
-            helper += $" {looksThemed.Count} file(s) here look like a theme's, not the originals: a report from a console that never had a theme helps more.";
+            helper += " " + L.F("{0} file(s) here look like a theme's, not the originals: a report from a console that never had a theme helps more.", looksThemed.Count);
         if (store is null)
-            return new ApplyResult(true, $"Firmware report ({paths.Count} files) saved to {where}.{helper}", Array.Empty<string>());
+            return new ApplyResult(true, L.F("Firmware report ({0} files) saved to {1}.", paths.Count, where) + helper, Array.Empty<string>());
         if (store.Length == 0)
-            return new ApplyResult(false, $"Firmware report saved to {where}, but not sent: no store address is set.", Array.Empty<string>());
+            return new ApplyResult(false, L.F("Firmware report saved to {0}, but not sent: no store address is set.", where), Array.Empty<string>());
 
         string? code = null, problem = null;
         try
@@ -964,11 +1000,11 @@ internal sealed class ThemeApp : ProsperoApp
             code = answer.IsSuccess ? FirmwareReport.ParseCode(text) : null;
             if (code is null) problem = FirmwareReport.SendProblem(answer.StatusCode, text);
         }
-        catch (Exception ex) { problem = "can’t reach the store: " + ex.Message; }
+        catch (Exception ex) { problem = L.F("can’t reach the store: {0}", ex.Message); }
         if (code is null)
-            return new ApplyResult(false, $"Firmware report saved to {where}, but not sent: {problem}.", Array.Empty<string>());
+            return new ApplyResult(false, L.F("Firmware report saved to {0}, but not sent: {1}.", where, problem), Array.Empty<string>());
         _results.Post(() => _renderer.ReportCode = code);
-        return new ApplyResult(true, $"Firmware report sent. Your code is {code}: post it in your GitHub issue. Also saved to {where}.{helper}",
+        return new ApplyResult(true, L.F("Firmware report sent. Your code is {0}: post it in your GitHub issue. Also saved to {1}.", code, where) + helper,
             Array.Empty<string>());
     }
 
@@ -980,8 +1016,8 @@ internal sealed class ThemeApp : ProsperoApp
             return;
         }
         _renderer.Notify(_allAppsBackgrounds
-            ? "Takes effect on the next apply: backgrounds also replace the apps’ own images."
-            : "Takes effect on the next apply: apps with their own image keep it.", NoticeLevel.Success);
+            ? L.T("Takes effect on the next apply: backgrounds also replace the apps’ own images.")
+            : L.T("Takes effect on the next apply: apps with their own image keep it."), NoticeLevel.Success);
     }
 
     /// <summary>The Music and sounds row on the System tab: whether an apply takes a theme's music and sounds.</summary>
@@ -1004,12 +1040,12 @@ internal sealed class ThemeApp : ProsperoApp
         try { WriteSettings(); }
         catch (Exception ex)
         {
-            _renderer.Notify("Setting not saved: " + ex.Message, NoticeLevel.Error);
+            _renderer.Notify(L.F("Setting not saved: {0}", ex.Message), NoticeLevel.Error);
             return;
         }
         _renderer.Notify(LookHasSounds()
-            ? "Theme sounds at " + volume + "% from the next apply. X applies your look again now."
-            : "Theme sounds at " + volume + "% from the next apply.", NoticeLevel.Info);
+            ? L.F("Theme sounds at {0}% from the next apply. X applies your look again now.", volume)
+            : L.F("Theme sounds at {0}% from the next apply.", volume), NoticeLevel.Info);
     }
 
     /// <summary>Left or Right on the Music volume row: saves the next volume; X there applies the look again with it.</summary>
@@ -1022,12 +1058,12 @@ internal sealed class ThemeApp : ProsperoApp
         try { WriteSettings(); }
         catch (Exception ex)
         {
-            _renderer.Notify("Setting not saved: " + ex.Message, NoticeLevel.Error);
+            _renderer.Notify(L.F("Setting not saved: {0}", ex.Message), NoticeLevel.Error);
             return;
         }
         _renderer.Notify(LookHasSounds()
-            ? "Theme music at " + volume + "% from the next apply. X applies your look again now."
-            : "Theme music at " + volume + "% from the next apply.", NoticeLevel.Info);
+            ? L.F("Theme music at {0}% from the next apply. X applies your look again now.", volume)
+            : L.F("Theme music at {0}% from the next apply.", volume), NoticeLevel.Info);
     }
 
     /// <summary>
@@ -1041,10 +1077,10 @@ internal sealed class ThemeApp : ProsperoApp
         try { WriteSettings(); }
         catch (Exception ex)
         {
-            _renderer.Notify("Setting not saved: " + ex.Message, NoticeLevel.Error);
+            _renderer.Notify(L.F("Setting not saved: {0}", ex.Message), NoticeLevel.Error);
             return;
         }
-        _renderer.Notify(hide ? "The Themes tab leaves out themes with AI pictures." : "The Themes tab lists themes with AI pictures too.",
+        _renderer.Notify(hide ? L.T("The Themes tab leaves out themes with AI pictures.") : L.T("The Themes tab lists themes with AI pictures too."),
             NoticeLevel.Info);
         if (!_busy && _community.Count > 0) StartCommunityList();
     }
@@ -1057,12 +1093,12 @@ internal sealed class ThemeApp : ProsperoApp
         try { WriteSettings(); }
         catch (Exception ex)
         {
-            _renderer.Notify("Setting not saved: " + ex.Message, NoticeLevel.Error);
+            _renderer.Notify(L.F("Setting not saved: {0}", ex.Message), NoticeLevel.Error);
             return;
         }
         _renderer.Notify(on
-            ? "Takes effect on the next apply: themes may change the music and sounds."
-            : "Takes effect on the next apply: themes leave the music and sounds alone. Restore defaults puts back earlier ones.",
+            ? L.T("Takes effect on the next apply: themes may change the music and sounds.")
+            : L.T("Takes effect on the next apply: themes leave the music and sounds alone. Restore defaults puts back earlier ones."),
             NoticeLevel.Success);
     }
 
@@ -1087,12 +1123,12 @@ internal sealed class ThemeApp : ProsperoApp
         try { WriteSettings(); }
         catch (Exception ex)
         {
-            _renderer.Notify("Setting not saved: " + ex.Message, NoticeLevel.Error);
+            _renderer.Notify(L.F("Setting not saved: {0}", ex.Message), NoticeLevel.Error);
             return;
         }
         _renderer.Notify(replace
-            ? "Takes effect on the next apply: a theme first puts back what earlier themes changed."
-            : "Takes effect on the next apply: a theme keeps what earlier themes changed, so themes combine.", NoticeLevel.Success);
+            ? L.T("Takes effect on the next apply: a theme first puts back what earlier themes changed.")
+            : L.T("Takes effect on the next apply: a theme keeps what earlier themes changed, so themes combine."), NoticeLevel.Success);
     }
 
     /// <summary>
@@ -1115,7 +1151,7 @@ internal sealed class ThemeApp : ProsperoApp
             WriteSettings();
             return null;
         }
-        catch (Exception ex) { return "Setting not saved: " + ex.Message; }
+        catch (Exception ex) { return L.F("Setting not saved: {0}", ex.Message); }
     }
 
     /// <summary>Whether the selected pack has an all-apps background, so applying it asks where that goes.</summary>
@@ -1135,9 +1171,9 @@ internal sealed class ThemeApp : ProsperoApp
     {
         string url = AppSettings.NormalizeStoreUrl(_browser.StoreEditor.Text);
         if (AppSettings.StoreUrlProblem(url) is { } problem) { _browser.ResumeStoreAddress(problem); return; }
-        if (url == _settings.StoreUrl) { _renderer.Notify("Store address unchanged.", NoticeLevel.Info); return; }
+        if (url == _settings.StoreUrl) { _renderer.Notify(L.T("Store address unchanged."), NoticeLevel.Info); return; }
         // A store job still running would deliver the old store's list into the new address.
-        if (_busy) { _browser.ResumeStoreAddress("The app is still busy. Press Options again in a moment."); return; }
+        if (_busy) { _browser.ResumeStoreAddress(L.T("The app is still busy. Press Options again in a moment.")); return; }
         _settings = _settings with { StoreUrl = url };
         _browser.StoreUrl = url;
         _community = Array.Empty<CommunityTheme>();
@@ -1165,9 +1201,9 @@ internal sealed class ThemeApp : ProsperoApp
         try
         {
             WriteSettings();
-            _renderer.Notify(url.Length == 0 ? "Store address removed." : "Store address saved.", NoticeLevel.Success);
+            _renderer.Notify(L.T(url.Length == 0 ? "Store address removed." : "Store address saved."), NoticeLevel.Success);
         }
-        catch (Exception ex) { _renderer.Notify("Store address not saved, so it only lasts until you quit: " + ex.Message, NoticeLevel.Error); }
+        catch (Exception ex) { _renderer.Notify(L.F("Store address not saved, so it only lasts until you quit: {0}", ex.Message), NoticeLevel.Error); }
     }
 
     private void SaveSettings()
@@ -1223,7 +1259,7 @@ internal sealed class ThemeApp : ProsperoApp
             List<AvatarEntry> entries = new();
             string? problem = null;
             try { (entries, problem) = AvatarLibrary.Read(AppData.Files, AppData.Files.ListFiles(AvatarLibrary.Root)); }
-            catch (Exception ex) { problem = "Can’t read your avatars: " + ex.Message; }
+            catch (Exception ex) { problem = L.F("Can’t read your avatars: {0}", ex.Message); }
             AvatarApplier.State? state = user is { } id ? AvatarApplier.Current(id, AppData.Files) : null;
             _results.Post(() =>
             {
@@ -1241,7 +1277,7 @@ internal sealed class ThemeApp : ProsperoApp
                 if (_avatarSetAfterScan is { } pack)
                 {
                     _avatarSetAfterScan = null;
-                    StartAvatarJob("Setting your profile picture…",
+                    StartAvatarJob(L.N("Setting your profile picture…"),
                         target => AvatarApplier.Apply(AvatarPack.Open(pack), target, new HelperAvatarFiles(), AppData.Files));
                 }
             });
@@ -1264,7 +1300,7 @@ internal sealed class ThemeApp : ProsperoApp
     {
         if (_userId is not { } user)
         {
-            _renderer.Notify("Can’t tell which user started the app, so the picture can’t be changed.", NoticeLevel.Error);
+            _renderer.Notify(L.T("Can’t tell which user started the app, so the picture can’t be changed."), NoticeLevel.Error);
             return;
         }
         StartHelperWork(busyText, needsHelper: true, _ =>
@@ -1317,7 +1353,7 @@ internal sealed class ThemeApp : ProsperoApp
         }
         if (_settings.StoreUrl.Length == 0)
         {
-            _renderer.CommunityStatus = "No store set. On the System tab, choose Store address and enter the address.";
+            _renderer.CommunityStatus = L.T("No store set. On the System tab, choose Store address and enter the address.");
             return false;
         }
         _busy = true;
@@ -1331,7 +1367,7 @@ internal sealed class ThemeApp : ProsperoApp
             {
                 result = work(Http());
             }
-            catch (Exception ex) { result = new StoreResult("Can’t reach the store: " + ex.Message, NoticeLevel.Error); }
+            catch (Exception ex) { result = new StoreResult(L.F("Can’t reach the store: {0}", ex.Message), NoticeLevel.Error); }
             _results.Post(() =>
             {
                 // The state text is only drawn while the list is empty; a list that is on screen never carries it.
@@ -1391,12 +1427,12 @@ internal sealed class ThemeApp : ProsperoApp
         string baseUrl = _settings.StoreUrl, current = _renderer.AppVersion;
         if (baseUrl.Length == 0 || current.Length == 0)
         {
-            if (userAsked) _renderer.Notify("No store address is set, so there is nothing to ask. System, Store address sets it.", NoticeLevel.Info);
+            if (userAsked) _renderer.Notify(L.T("No store address is set, so there is nothing to ask. System, Store address sets it."), NoticeLevel.Info);
             return;
         }
         if (_versionChecking) return;
         _versionChecking = true;
-        if (userAsked) _renderer.Notify("Looking for a newer version…", NoticeLevel.Info);
+        if (userAsked) _renderer.Notify(L.T("Looking for a newer version…"), NoticeLevel.Info);
         new Thread(() =>
         {
             AppUpdate.Release? latest = null;
@@ -1404,18 +1440,18 @@ internal sealed class ThemeApp : ProsperoApp
             try
             {
                 HttpResponse answer = Http().Get(AppUpdate.LatestUrl(baseUrl));
-                if (!answer.IsSuccess) failure = "The store answered with status " + answer.StatusCode + ".";
+                if (!answer.IsSuccess) failure = L.F("The store answered with status {0}.", answer.StatusCode);
                 else latest = AppUpdate.Parse(System.Text.Encoding.UTF8.GetString(answer.Body));
-                if (failure is null && latest is null) failure = "The store did not name a release.";
+                if (failure is null && latest is null) failure = L.T("The store did not name a release.");
             }
-            catch (Exception ex) { failure = "Can’t reach the store: " + ex.Message; }
+            catch (Exception ex) { failure = L.F("Can’t reach the store: {0}", ex.Message); }
             _results.Post(() =>
             {
                 _versionChecking = false;
                 if (latest is null || !AppUpdate.IsNewer(latest.Version, current))
                 {
                     if (userAsked)
-                        _renderer.Notify(failure ?? "Prospero Themes is up to date (" + current + ").", failure is null ? NoticeLevel.Success : NoticeLevel.Error);
+                        _renderer.Notify(failure ?? L.F("Prospero Themes is up to date ({0}).", current), failure is null ? NoticeLevel.Success : NoticeLevel.Error);
                     return;
                 }
                 _latest = latest;
@@ -1469,7 +1505,7 @@ internal sealed class ThemeApp : ProsperoApp
     {
         string current = _renderer.AppVersion;
         if (_installedVersion is not null)
-            _renderer.Notify("Prospero Themes " + _installedVersion + " is installed. Close the app and start it again.", NoticeLevel.Info);
+            _renderer.Notify(L.F("Prospero Themes {0} is installed. Close the app and start it again.", _installedVersion), NoticeLevel.Info);
         else if (_latest is { } latest && AppUpdate.IsNewer(latest.Version, current))
             _renderer.Notify(AppUpdate.Text(latest.Version, current, latest.Zip is not null), NoticeLevel.Info);
         else CheckAppVersion(userAsked: true);
@@ -1484,27 +1520,27 @@ internal sealed class ThemeApp : ProsperoApp
     {
         if (_installedVersion is not null)
         {
-            _renderer.Notify("Prospero Themes " + _installedVersion + " is installed. Close the app and start it again.", NoticeLevel.Info);
+            _renderer.Notify(L.F("Prospero Themes {0} is installed. Close the app and start it again.", _installedVersion), NoticeLevel.Info);
             return;
         }
         string baseUrl = _settings.StoreUrl, current = _renderer.AppVersion;
-        StartHelperWork("Updating the app…", needsHelper: false, _ => RunAppUpdate(release, baseUrl, current), offerRestart: false, holdResult: true);
+        StartHelperWork(L.N("Updating the app…"), needsHelper: false, _ => RunAppUpdate(release, baseUrl, current), offerRestart: false, holdResult: true);
     }
 
     private ApplyResult RunAppUpdate(AppUpdate.Release release, string baseUrl, string current)
     {
-        if (release.Zip is not { } zip || baseUrl.Length == 0) return new ApplyResult(false, "There is no release ZIP to install.", []);
+        if (release.Zip is not { } zip || baseUrl.Length == 0) return new ApplyResult(false, L.T("There is no release ZIP to install."), []);
         try
         {
             // The place first: a disk image or an unknown folder ends the update before anything is downloaded.
             var host = new ConsoleInstallHost();
             InstallTarget target = AppInstall.Locate(host, current);
-            _results.Post(() => { if (_busy) _renderer.ShowProgress("Updating the app… Downloading " + AppUpdate.FormatSize(zip.Bytes), 0f); });
+            _results.Post(() => { if (_busy) _renderer.ShowProgress(L.F("Updating the app… Downloading {0}", AppUpdate.FormatSize(zip.Bytes)), 0f); });
             HttpResponse answer = Http().GetWithRetry(AppUpdate.ZipUrl(baseUrl, zip));
-            if (!answer.IsSuccess) return new ApplyResult(false, "The download failed (" + answer.StatusCode + "). Nothing was changed.", []);
-            _results.Post(() => { if (_busy) _renderer.ShowProgress("Updating the app… Checking the download", 0f); });
+            if (!answer.IsSuccess) return new ApplyResult(false, L.F("The download failed ({0}). Nothing was changed.", answer.StatusCode), []);
+            _results.Post(() => { if (_busy) _renderer.ShowProgress(L.T("Updating the app… Checking the download"), 0f); });
             AppInstall.Package package = AppInstall.Open(answer.Body, zip, release.Version);
-            AppInstall.InstallResult result = AppInstall.Write(package, target, new WorkProgress(this, "Updating the app…"));
+            AppInstall.InstallResult result = AppInstall.Write(package, target, new WorkProgress(this, L.N("Updating the app…")));
             string version = release.Version;
             // So the home screen's copy of the version refreshes (untested on the console); a failure changes nothing.
             host.RequestScan();
@@ -1515,8 +1551,8 @@ internal sealed class ThemeApp : ProsperoApp
             });
             return new ApplyResult(true, AppInstall.DoneText(version, result), []);
         }
-        catch (AppInstallException ex) { return new ApplyResult(false, ex.Message, []); }
-        catch (Exception ex) { return new ApplyResult(false, "The update failed: " + ex.Message + " Nothing was changed that stops the old version from starting.", []); }
+        catch (AppInstallException ex) { return new ApplyResult(false, L.T(ThemeHelperClient.Shown(ex.Message)), []); }
+        catch (Exception ex) { return new ApplyResult(false, L.F("The update failed: {0} Nothing was changed that stops the old version from starting.", ex.Message), []); }
     }
 
     private void StartCommunityList()
@@ -1535,7 +1571,7 @@ internal sealed class ThemeApp : ProsperoApp
             catch { /* it lasts until the app quits */ }
         }
         // "Loading themes · Anime · Top rated…", or without the category for all themes; "Searching “kanto” · …" for a search.
-        string busyText = (query.Length > 0 ? $"Searching “{query}”" : "Loading themes")
+        string busyText = (query.Length > 0 ? L.F("Searching “{0}”", query) : L.T("Loading themes"))
             + (categoryId is null ? "" : " · " + CommunityCategories.LabelAt(category)) + $" · {CommunityList.Label(sort)}…";
         // A list or its pictures are loading already: the pills or chips moved on, so it stops after the picture it is
         // fetching, and its end starts this one (StartCommunityWork). Back on the list that is loading, it simply goes on
@@ -1557,7 +1593,7 @@ internal sealed class ThemeApp : ProsperoApp
         bool started = StartCommunityWork(busyText, http =>
         {
             HttpResponse answer = http.GetWithRetry(CommunityList.ListUrl(baseUrl, sort, categoryId, query: query, hideAi: hideAi));
-            if (!answer.IsSuccess) return new StoreResult("Store responded with status " + answer.StatusCode + ".", NoticeLevel.Error);
+            if (!answer.IsSuccess) return new StoreResult(L.F("Store responded with status {0}.", answer.StatusCode), NoticeLevel.Error);
             CommunityPage first = CommunityList.ParsePage(System.Text.Encoding.UTF8.GetString(answer.Body), baseUrl);
             List<CommunityTheme> list = first.Items;
             // Asked to stop while the list was on its way: the old list stays on screen until the new one is here.
@@ -1589,7 +1625,7 @@ internal sealed class ThemeApp : ProsperoApp
             if (!LoadPreviews(http, list)) return new StoreResult("", NoticeLevel.Success);
             // A loaded list needs no toast: the screen shows the count, the category and the sort.
             return list.Count == 0
-                ? new StoreResult(query.Length > 0 ? $"No themes match “{query}”." : categoryId is null ? "No themes in the store yet." : "No themes in this category yet.", NoticeLevel.Info)
+                ? new StoreResult(query.Length > 0 ? L.F("No themes match “{0}”.", query) : L.T(categoryId is null ? "No themes in the store yet." : "No themes in this category yet."), NoticeLevel.Info)
                 : new StoreResult("", NoticeLevel.Success);
         }, loadsList: true);
         if (started)
@@ -1639,10 +1675,10 @@ internal sealed class ThemeApp : ProsperoApp
             try
             {
                 HttpResponse response = http.GetWithRetry(CommunityList.ListUrl(baseUrl, sort, categoryId, page, query: query, hideAi: hideAi));
-                if (!response.IsSuccess) return Failed("Can’t load more themes. Store responded with status " + response.StatusCode + ".");
+                if (!response.IsSuccess) return Failed(L.F("Can’t load more themes. Store responded with status {0}.", response.StatusCode));
                 answer = CommunityList.ParsePage(System.Text.Encoding.UTF8.GetString(response.Body), baseUrl);
             }
-            catch (Exception ex) { return Failed("Can’t load more themes: " + ex.Message); }
+            catch (Exception ex) { return Failed(L.F("Can’t load more themes: {0}", ex.Message)); }
             if (_stopList)
             {
                 _listStopped = true;
@@ -1740,15 +1776,15 @@ internal sealed class ThemeApp : ProsperoApp
     /// </summary>
     private void StartCommunityPreview(CommunityTheme theme)
     {
-        StartCommunityWork("Loading preview of “" + theme.Name + "”…", http =>
+        StartCommunityWork(L.F("Loading preview of “{0}”…", theme.Name), http =>
         {
             HttpResponse answer = http.GetWithRetry(CommunityList.PreviewDownloadUrl(theme.DownloadUrl));
-            if (!answer.IsSuccess) return new StoreResult("Preview failed (" + answer.StatusCode + ").", NoticeLevel.Error);
+            if (!answer.IsSuccess) return new StoreResult(L.F("Preview failed ({0}).", answer.StatusCode), NoticeLevel.Error);
             if (answer.Body.Length == 0 || answer.Body.Length > ThemeArchive.MaxArchiveBytes)
-                return new StoreResult("Preview failed: the pack is empty or too large (48 MiB at most).", NoticeLevel.Error);
+                return new StoreResult(L.T("Preview failed: the pack is empty or too large (48 MiB at most)."), NoticeLevel.Error);
             ThemeLibraryEntry entry;
             try { entry = ThemeLibraryEntry.Inspect("store:" + ProsperoThemes.Shared.ThemePack.Hash(answer.Body), answer.Body); }
-            catch (Exception ex) { return new StoreResult("Preview failed: " + ex.Message, NoticeLevel.Error); }
+            catch (Exception ex) { return new StoreResult(L.F("Preview failed: {0}", ex.Message), NoticeLevel.Error); }
             byte[] pack = answer.Body;
             _results.Post(() =>
             {
@@ -1772,7 +1808,7 @@ internal sealed class ThemeApp : ProsperoApp
     {
         if (_downloadQueue.Contains(theme.Id))
         {
-            _renderer.Notify("“" + theme.Name + "” is already queued", NoticeLevel.Info);
+            _renderer.Notify(L.F("“{0}” is already queued", theme.Name), NoticeLevel.Info);
             return;
         }
         // Not busy and nothing waiting: it starts at once, as it always did.
@@ -1782,7 +1818,7 @@ internal sealed class ThemeApp : ProsperoApp
             return;
         }
         _downloadQueue.Enqueue(theme, thenApply);
-        _renderer.Notify("Queued “" + theme.Name + "” · " + _downloadQueue.Count + " waiting", NoticeLevel.Info);
+        _renderer.Notify(L.F("Queued “{0}” · {1} waiting", theme.Name, _downloadQueue.Count), NoticeLevel.Info);
         if (!_busy) return;   // held back by the apply question: OnFrame starts it when that is answered
         // The pictures of a list hold the worker for a long time: they stop after the one on its way, and the job that ends them
         // starts the first download of the queue (a like queued already runs first, then this).
@@ -1819,11 +1855,11 @@ internal sealed class ThemeApp : ProsperoApp
     {
         // The pack an earlier download of this theme stored; an update replaces it in the library.
         string? previous = _downloads.TryGetValue(theme.Id, out string? recorded) ? recorded : null;
-        string waiting = _downloadQueue.Count > 0 ? " · " + _downloadQueue.Count + " waiting" : "";
-        bool started = StartCommunityWork("Downloading “" + theme.Name + "”…" + waiting, http =>
+        string waiting = _downloadQueue.Count > 0 ? " · " + L.F("{0} waiting", _downloadQueue.Count) : "";
+        bool started = StartCommunityWork(L.F("Downloading “{0}”…", theme.Name) + waiting, http =>
         {
             HttpResponse answer = http.GetWithRetry(theme.DownloadUrl);
-            if (!answer.IsSuccess) return new StoreResult("Download failed (" + answer.StatusCode + ").", NoticeLevel.Error);
+            if (!answer.IsSuccess) return new StoreResult(L.F("Download failed ({0}).", answer.StatusCode), NoticeLevel.Error);
             // Checked exactly like a USB import before it is stored.
             bool added = DeviceThemeLibrary.AddToLibrary(answer.Body, theme.Name);
             string digest = SharpProspero.Security.Sha256.HashHex(answer.Body);
@@ -1851,11 +1887,11 @@ internal sealed class ThemeApp : ProsperoApp
                 _rescanAfterWork = true;
             });
             if (replaced)
-                return new StoreResult("Updated “" + theme.Name + "”" + (theme.Version.Length > 0 ? " to v" + theme.Version : "") +
-                    ". If it is applied, apply it again to see the changes.", NoticeLevel.Success);
+                return new StoreResult((theme.Version.Length > 0 ? L.F("Updated “{0}” to v{1}.", theme.Name, theme.Version) : L.F("Updated “{0}”.", theme.Name)) +
+                    " " + L.T("If it is applied, apply it again to see the changes."), NoticeLevel.Success);
             return added
-                ? new StoreResult("“" + theme.Name + "” is now in your library.", NoticeLevel.Success)
-                : new StoreResult("“" + theme.Name + "” is already in your library.", NoticeLevel.Info);
+                ? new StoreResult(L.F("“{0}” is now in your library.", theme.Name), NoticeLevel.Success)
+                : new StoreResult(L.F("“{0}” is already in your library.", theme.Name), NoticeLevel.Info);
         }, finished: result =>
         {
             _downloadQueue.Finish();
@@ -1865,7 +1901,7 @@ internal sealed class ThemeApp : ProsperoApp
             int earlier = result.Level == NoticeLevel.Error ? _downloadFailures - 1 : _downloadFailures;
             _downloadFailures = 0;
             if (earlier > 0)
-                _renderer.Notify(result.Message + " " + earlier + (earlier == 1 ? " earlier download" : " earlier downloads") + " failed.", NoticeLevel.Error);
+                _renderer.Notify(result.Message + " " + L.P(earlier, "{0} earlier download failed.", "{0} earlier downloads failed."), NoticeLevel.Error);
         });
         if (started) _downloadQueue.Begin(theme.Id);
         return started;
@@ -1890,12 +1926,12 @@ internal sealed class ThemeApp : ProsperoApp
     {
         string url = CommunityList.LikeUrl(_settings.StoreUrl, theme.Id), device = _settings.DeviceId;
         bool unlike = _liked.Contains(theme.Id);
-        StartCommunityWork(unlike ? "Removing like…" : "Sending like…", http =>
+        StartCommunityWork(L.T(unlike ? "Removing like…" : "Sending like…"), http =>
         {
             HttpResponse answer = http.Send(CommunityList.LikeMethod(unlike), url, default, ["X-Device-Id: " + device]);
             string body = answer.IsSuccess ? System.Text.Encoding.UTF8.GetString(answer.Body) : "";
             int likes = answer.IsSuccess ? CommunityList.ParseLikes(body) : -1;
-            if (likes < 0) return new StoreResult((unlike ? "Like not removed (" : "Like not saved (") + answer.StatusCode + ").", NoticeLevel.Error);
+            if (likes < 0) return new StoreResult(L.F(unlike ? "Like not removed ({0})." : "Like not saved ({0}).", answer.StatusCode), NoticeLevel.Error);
             // The store says what it did; without an answer for it, the request decides.
             bool liked = CommunityList.ParseLiked(body) ?? !unlike;
             _results.Post(() =>
@@ -1913,7 +1949,7 @@ internal sealed class ThemeApp : ProsperoApp
                 }
                 catch { /* the heart lasts until the app quits */ }
             });
-            return new StoreResult(liked ? "Liked “" + theme.Name + "”." : "Like removed from “" + theme.Name + "”.", NoticeLevel.Success);
+            return new StoreResult(L.F(liked ? "Liked “{0}”." : "Like removed from “{0}”.", theme.Name), NoticeLevel.Success);
         });
     }
 
@@ -1950,7 +1986,7 @@ internal sealed class ThemeApp : ProsperoApp
         }
         if (_settings.StoreUrl.Length == 0)
         {
-            _renderer.AvatarStoreStatus = "No store set. On the System tab, choose Store address and enter the address.";
+            _renderer.AvatarStoreStatus = L.T("No store set. On the System tab, choose Store address and enter the address.");
             _renderer.AvatarStoreError = false;
             return false;
         }
@@ -1967,7 +2003,7 @@ internal sealed class ThemeApp : ProsperoApp
             {
                 result = work(Http());
             }
-            catch (Exception ex) { result = new StoreResult("Can’t reach the store: " + ex.Message, NoticeLevel.Error); }
+            catch (Exception ex) { result = new StoreResult(L.F("Can’t reach the store: {0}", ex.Message), NoticeLevel.Error); }
             _results.Post(() =>
             {
                 // The state text is only drawn while the list is empty; a list that is on screen never carries it.
@@ -2017,7 +2053,7 @@ internal sealed class ThemeApp : ProsperoApp
         string baseUrl = _settings.StoreUrl;
         var sort = (CommunitySort)_browser.AvatarStoreSort;
         string query = _browser.AvatarStoreQuery;
-        string busyText = (query.Length > 0 ? $"Searching avatars for “{query}”" : "Loading avatars") + $" · {CommunityList.Label(sort)}…";
+        string busyText = (query.Length > 0 ? L.F("Searching avatars for “{0}”", query) : L.T("Loading avatars")) + $" · {CommunityList.Label(sort)}…";
         if (_busy)
         {
             if (_avatarListLoading)
@@ -2046,7 +2082,7 @@ internal sealed class ThemeApp : ProsperoApp
         bool started = StartAvatarStoreWork(busyText, http =>
         {
             HttpResponse answer = http.GetWithRetry(AvatarStore.ListUrl(baseUrl, sort, pageSize: 36, query: query));
-            if (!answer.IsSuccess) return new StoreResult("Store responded with status " + answer.StatusCode + ".", NoticeLevel.Error);
+            if (!answer.IsSuccess) return new StoreResult(L.F("Store responded with status {0}.", answer.StatusCode), NoticeLevel.Error);
             List<StoreAvatar> list = AvatarStore.Parse(System.Text.Encoding.UTF8.GetString(answer.Body), baseUrl);
             // Asked to stop while the list was on its way: the old list stays on screen until the new one is here.
             if (_stopAvatarList)
@@ -2076,7 +2112,7 @@ internal sealed class ThemeApp : ProsperoApp
             if (!LoadAvatarPreviews(http, list)) return new StoreResult("", NoticeLevel.Success);
             // A loaded list needs no toast: the screen shows the cards.
             return list.Count == 0
-                ? new StoreResult(query.Length > 0 ? $"No avatars match “{query}”." : "No avatars in the store yet.", NoticeLevel.Info)
+                ? new StoreResult(query.Length > 0 ? L.F("No avatars match “{0}”.", query) : L.T("No avatars in the store yet."), NoticeLevel.Info)
                 : new StoreResult("", NoticeLevel.Success);
         }, loadsList: true);
         if (started)
@@ -2157,16 +2193,16 @@ internal sealed class ThemeApp : ProsperoApp
     /// </summary>
     private void StartAvatarDownload(StoreAvatar avatar, bool thenSet = false)
     {
-        StartAvatarStoreWork("Downloading “" + avatar.Name + "”…", http =>
+        StartAvatarStoreWork(L.F("Downloading “{0}”…", avatar.Name), http =>
         {
             HttpResponse answer = http.GetWithRetry(avatar.DownloadUrl);
-            if (!answer.IsSuccess) return new StoreResult("Download failed (" + answer.StatusCode + ").", NoticeLevel.Error);
+            if (!answer.IsSuccess) return new StoreResult(L.F("Download failed ({0}).", answer.StatusCode), NoticeLevel.Error);
             byte[] pack = answer.Body;
             if (pack.Length == 0 || pack.Length > AvatarPack.ArchiveCap)
-                return new StoreResult("Download failed: the avatar is empty or too large (1 MiB at most).", NoticeLevel.Error);
+                return new StoreResult(L.T("Download failed: the avatar is empty or too large (1 MiB at most)."), NoticeLevel.Error);
             bool added;
             try { added = AvatarLibrary.Add(AppData.Files, pack); }
-            catch (Exception ex) { return new StoreResult("Download failed: " + ex.Message, NoticeLevel.Error); }
+            catch (Exception ex) { return new StoreResult(L.F("Download failed: {0}", ex.Message), NoticeLevel.Error); }
             // The library shows the store's name, which can differ from the one in the pack (the store fixes bad names).
             string digest = ThemePack.Hash(pack);
             try { AvatarLibrary.RememberNames(AppData.Files, [avatar with { Sha256 = digest }], [digest + AvatarPack.Extension]); }
@@ -2179,8 +2215,8 @@ internal sealed class ThemeApp : ProsperoApp
                 _avatarScanAfterWork = true;
             });
             return added
-                ? new StoreResult("“" + avatar.Name + "” is now in Your avatars.", NoticeLevel.Success)
-                : new StoreResult("“" + avatar.Name + "” is already in Your avatars.", NoticeLevel.Info);
+                ? new StoreResult(L.F("“{0}” is now in Your avatars.", avatar.Name), NoticeLevel.Success)
+                : new StoreResult(L.F("“{0}” is already in Your avatars.", avatar.Name), NoticeLevel.Info);
         });
     }
 
@@ -2192,12 +2228,12 @@ internal sealed class ThemeApp : ProsperoApp
     {
         string url = AvatarStore.LikeUrl(_settings.StoreUrl, avatar.Id), device = _settings.DeviceId;
         bool unlike = _avatarLiked.Contains(avatar.Id);
-        StartAvatarStoreWork(unlike ? "Removing like…" : "Sending like…", http =>
+        StartAvatarStoreWork(L.T(unlike ? "Removing like…" : "Sending like…"), http =>
         {
             HttpResponse answer = http.Send(CommunityList.LikeMethod(unlike), url, default, ["X-Device-Id: " + device]);
             string body = answer.IsSuccess ? System.Text.Encoding.UTF8.GetString(answer.Body) : "";
             int likes = answer.IsSuccess ? CommunityList.ParseLikes(body) : -1;
-            if (likes < 0) return new StoreResult((unlike ? "Like not removed (" : "Like not saved (") + answer.StatusCode + ").", NoticeLevel.Error);
+            if (likes < 0) return new StoreResult(L.F(unlike ? "Like not removed ({0})." : "Like not saved ({0}).", answer.StatusCode), NoticeLevel.Error);
             // The store says what it did; without an answer for it, the request decides.
             bool liked = CommunityList.ParseLiked(body) ?? !unlike;
             _results.Post(() =>
@@ -2211,7 +2247,7 @@ internal sealed class ThemeApp : ProsperoApp
                 }
                 catch { /* the heart lasts until the app quits */ }
             });
-            return new StoreResult(liked ? "Liked “" + avatar.Name + "”." : "Like removed from “" + avatar.Name + "”.", NoticeLevel.Success);
+            return new StoreResult(L.F(liked ? "Liked “{0}”." : "Like removed from “{0}”.", avatar.Name), NoticeLevel.Success);
         });
     }
 

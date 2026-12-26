@@ -80,7 +80,7 @@ public static class AvatarApplier
     public static AvatarResult Apply(AvatarPack pack, int userId, IAvatarFiles profile, IDeviceFiles data)
     {
         PackReport report = pack.Validate();
-        if (report.HasErrors) return new AvatarResult(false, "This avatar can't be used: " + report.Errors.First().Message);
+        if (report.HasErrors) return new AvatarResult(false, L.F("This avatar can't be used: {0}", report.Errors.First().Message));
 
         string? folder = FindFolder(userId, profile, out string? problem);
         if (folder is null) return new AvatarResult(false, problem!);
@@ -107,7 +107,7 @@ public static class AvatarApplier
         }
         catch (Exception ex)
         {
-            return new AvatarResult(false, "Could not back up the current picture: " + ex.Message);
+            return new AvatarResult(false, L.F("Could not back up the current picture: {0}", ex.Message));
         }
 
         try
@@ -120,12 +120,12 @@ public static class AvatarApplier
             }
             if (!Contains(present, OnlineName)) Place(profile, folder + "/" + OnlineName, EmptyOnline);
             WriteState(userId, state with { AvatarId = pack.Id, AvatarName = pack.Name }, data);
-            return new AvatarResult(true, pack.Name + " is your profile picture.");
+            return new AvatarResult(true, L.F("{0} is your profile picture.", pack.Name));
         }
         catch (Exception ex)
         {
             AvatarResult undo = Reset(userId, profile, data);
-            return new AvatarResult(false, "Could not set the picture: " + ex.Message + (undo.Success ? " The old picture is back." : " " + undo.Message));
+            return new AvatarResult(false, L.F("Could not set the picture: {0}", ex.Message) + " " + (undo.Success ? L.T("The old picture is back.") : undo.Message));
         }
     }
 
@@ -133,7 +133,7 @@ public static class AvatarApplier
     public static AvatarResult Reset(int userId, IAvatarFiles profile, IDeviceFiles data)
     {
         State? state = Current(userId, data);
-        if (state is null) return new AvatarResult(true, "The console's own picture is already in place.");
+        if (state is null) return new AvatarResult(true, L.T("The console's own picture is already in place."));
         string? folder = FindFolder(userId, profile, out string? problem);
         if (folder is null) return new AvatarResult(false, problem!);
         IReadOnlyList<string> present = profile.FilesIn(folder);
@@ -154,7 +154,7 @@ public static class AvatarApplier
             try { profile.Delete(folder + "/" + OnlineName); }
             catch { failed.Add(OnlineName); }
         }
-        if (failed.Count > 0) return new AvatarResult(false, "Could not put back " + string.Join(", ", failed) + ". The backup stays; try again.");
+        if (failed.Count > 0) return new AvatarResult(false, L.F("Could not put back {0}. The backup stays; try again.", string.Join(", ", failed)));
 
         try
         {
@@ -162,7 +162,7 @@ public static class AvatarApplier
             data.DeleteFile(backup + "/" + StateName);
         }
         catch { /* the picture is back; a stale backup only means the next apply keeps it */ }
-        return new AvatarResult(true, "Your profile picture is the console's own again.");
+        return new AvatarResult(true, L.T("Your profile picture is the console's own again."));
     }
 
     // The files an apply may change: the four avatar files and online.json.
@@ -177,12 +177,12 @@ public static class AvatarApplier
         string wanted = FolderName(userId);
         IReadOnlyList<string> folders;
         try { folders = profile.ProfileFolders(); }
-        catch (Exception ex) { problem = "Could not read the profile folders: " + ex.Message; return null; }
+        catch (Exception ex) { problem = L.F("Could not read the profile folders: {0}", ex.Message); return null; }
         foreach (string name in folders)
         {
             if (string.Equals(name, wanted, StringComparison.OrdinalIgnoreCase)) { problem = null; return ProfileRoot + "/" + name; }
         }
-        problem = "This user has no profile folder yet (" + wanted + ").";
+        problem = L.F("This user has no profile folder yet ({0}).", wanted);
         return null;
     }
 

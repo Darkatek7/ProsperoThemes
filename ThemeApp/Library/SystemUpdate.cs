@@ -81,9 +81,9 @@ public static class SystemUpdate
     /// <summary>The question's text: what changed and which themes it applies again.</summary>
     public static string Text(Plan plan, string firmware)
     {
-        string names = plan.Layers.Count == 1 ? "“" + plan.Layers[0].Name + "”" : plan.Layers.Count + " themes of your look";
-        string gone = plan.Missing.Count == 0 ? "" : $" {plan.Missing.Count} theme(s) of it are no longer in your library and are left out.";
-        return $"The system software changed from {Short(plan.From)} to {Short(firmware)}, which puts the console’s own files back. " +
-               $"Apply {names} again?{gone}";
+        string names = plan.Layers.Count == 1 ? L.F("“{0}”", plan.Layers[0].Name) : L.F("{0} themes of your look", plan.Layers.Count);
+        string gone = plan.Missing.Count == 0 ? "" : " " + L.F("{0} theme(s) of it are no longer in your library and are left out.", plan.Missing.Count);
+        return L.F("The system software changed from {0} to {1}, which puts the console’s own files back.", Short(plan.From), Short(firmware)) + " " +
+               L.F("Apply {0} again?", names) + gone;
     }
 }

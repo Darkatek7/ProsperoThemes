@@ -146,10 +146,10 @@ public static class SpareOriginals
         ApplyResult result = applier.RestoreOriginals(parts, found.State == SpareState.RestartNeeded ? null : found.NotFound);
         if (applier.NothingBackedUp)
             return (found.State == SpareState.NotNeeded
-                ? new ApplyResult(true, "Nothing to restore: there are no backups, and the system files the app knows are the originals already.", [])
+                ? new ApplyResult(true, L.T("Nothing to restore: there are no backups, and the system files the app knows are the originals already."), [])
                 : new ApplyResult(false, RestoreLimits.NothingFound(found.State, found.Problem), []), found);
-        string note = found.Found > 0 ? $"{found.Found} original(s) came from the console’s spare system copy. " : "";
-        if (found.Problem is { } problem) note += "Spare system copy: " + problem.TrimEnd('.') + ". ";
+        string note = found.Found > 0 ? L.F("{0} original(s) came from the console’s spare system copy.", found.Found) + " " : "";
+        if (found.Problem is { } problem) note += L.F("Spare system copy: {0}.", problem.TrimEnd('.')) + " ";
         return (note.Length > 0 ? result with { Message = note + result.Message } : result, found);
     }
 }

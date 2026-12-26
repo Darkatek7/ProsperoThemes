@@ -37,6 +37,13 @@ if (demoPack is not null)
     entries.Add(demo);
     Console.WriteLine($"loaded   {demo.Manifest.Name}  (made in code: {demoPack.Length / 1024} KiB, cover {(demo.Preview?.Length ?? 0) / 1024} KiB{string.Concat(demo.Report.Issues.Select(i => ", " + i.Message))})");
 }
+// --lang de shows the app in German (a code of L.Languages), as the console's language or the setting would.
+int lang = Array.IndexOf(args, "--lang");
+if (lang >= 0 && lang + 1 < args.Length)
+{
+    L.Use(args[lang + 1], code => File.ReadAllText(Path.Combine(assets, "../sce_sys/prospero-themes/lang", code + ".json")));
+    if (L.Code != args[lang + 1]) throw new ArgumentException("No texts for the language " + args[lang + 1]);
+}
 var browser = new ThemeBrowser();
 browser.SetCount(entries.Count);
 // The Library's packs on screen: all of them, or the ones the Library's search leaves (what the app keeps as its shown list; the
@@ -682,8 +689,8 @@ if (args.Contains("--screenshots"))
     browser.Update(back);
     browser.Update(press, restorable: ThemePart.All); Save("dialog-restore-parts-no-original", ThemeView.System, DialogKind.RestoreParts);
     browser.Update(back);
-    renderer.Notify(RestoreLimits.ResultLine(renderer.NoOriginalKinds) + "Icons and sounds change after the next restart of the console. " +
-        "Restored and verified 4 original(s).", NoticeLevel.Success);
+    renderer.Notify(RestoreLimits.ResultLine(renderer.NoOriginalKinds) + L.T("Icons and sounds change after the next restart of the console.") + " " +
+        L.F("Restored and verified {0} original(s).", 4), NoticeLevel.Success);
     Save("toast-restore-no-original", ThemeView.System);
     renderer.ClearNotice();
     renderer.NoOriginalKinds = NoOriginalKind.Backgrounds | NoOriginalKind.AppBackgrounds | NoOriginalKind.TileIcons | NoOriginalKind.Music | NoOriginalKind.Other;
@@ -768,13 +775,13 @@ if (args.Contains("--screenshots"))
         browser.Update(back);   // the themes again, then on to the next tab
         browser.Update(UiInput.None with { PageUp = true });   // Library -> System
     }
-    browser.Update(up);   // Firmware report -> Store address
+    while (browser.SystemSelected > (int)SystemRow.StoreAddress) browser.Update(up);
     browser.Update(press); Save("store-address", ThemeView.StoreAddress);
     // The toast, on the library: progress while busy, then a success and a failure that needs two lines.
     browser.Update(back); browser.Update(back);   // keyboard -> system -> library
     // After a system update the first scan asks to apply the look again (text as SystemUpdate.Text writes it).
-    renderer.ReapplyText = "The system software changed from 12.40 to 13.00, which puts the console’s own files back. " +
-        "Apply “Pokemon - Kanto Nights” again?";
+    renderer.ReapplyText = L.F("The system software changed from {0} to {1}, which puts the console’s own files back.", "12.40", "13.00") + " " +
+        L.F("Apply {0} again?", L.F("“{0}”", "Pokemon - Kanto Nights"));
     browser.AskReapply(); Save("dialog-reapply", ThemeView.Library, DialogKind.Reapply);
     browser.Update(back); browser.TakeAction();
     browser.AskRestartShell(); Save("dialog-restart-shell", ThemeView.Library, DialogKind.RestartShell);
@@ -782,12 +789,12 @@ if (args.Contains("--screenshots"))
     browser.AskRestartShell(HenKind.OnionHen); Save("dialog-restart-shell-onionhen", ThemeView.Library, DialogKind.RestartShellBlocked);
     browser.Update(back); browser.TakeAction();
     renderer.Busy = true;
-    renderer.Notify("Applying theme…", NoticeLevel.Info); Save("toast-info", ThemeView.Library);
-    renderer.ShowProgress("Applying theme… Writing 5 of 12", 4 / 12f); Save("toast-progress", ThemeView.Library);
+    renderer.Notify(L.T("Applying theme…"), NoticeLevel.Info); Save("toast-info", ThemeView.Library);
+    renderer.ShowProgress(L.T("Applying theme…") + " " + L.T("Writing") + " " + L.F("{0} of {1}", 5, 12), 4 / 12f); Save("toast-progress", ThemeView.Library);
     renderer.Busy = false;
-    renderer.Notify("Applied and verified 27 target(s).", NoticeLevel.Success); Save("toast-success", ThemeView.Library);
-    renderer.Notify("Could not put /system_ex/vsh_asset/bg_hub_default.dds.zst back to its default (Operation not permitted), so the theme was not applied. " +
-        "3 other file(s) were already back to default.", NoticeLevel.Error); Save("toast-error", ThemeView.Library);
+    renderer.Notify(L.F("Applied and verified {0} target(s).", 27), NoticeLevel.Success); Save("toast-success", ThemeView.Library);
+    renderer.Notify(L.F("Could not put {0} back to its default ({1}), so the theme was not applied.", "/system_ex/vsh_asset/bg_hub_default.dds.zst", "Operation not permitted") + " " +
+        L.F("{0} other file(s) were already back to default.", 3), NoticeLevel.Error); Save("toast-error", ThemeView.Library);
     renderer.ClearNotice();
     // An empty library names the web creator too (and says nothing of it when there is no store).
     foreach (string address in new[] { AppSettings.DefaultStoreUrl, "" })
