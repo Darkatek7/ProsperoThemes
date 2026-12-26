@@ -472,8 +472,7 @@ public sealed class SpareSystem : ISpareSystem
         catch (Exception) { /* read-only, and the helper unmounts it before the next use */ }
     }
 
-    // The copy has the layout of /system_ex, and every file a catalog lists is in its vsh_asset.
-    private static string Path(string logical) => Folder + "/" + logical;
+    private static string Path(string logical) => Folder + "/" + AssetRoots.InSystemEx(logical);
 }
 
 /// <summary>

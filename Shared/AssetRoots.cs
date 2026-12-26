@@ -64,6 +64,13 @@ public static class AssetRoots
     }
 
     /// <summary>
+    /// Where a system file is inside a copy of <c>/system_ex</c>, without a leading slash: <c>vsh_asset/…</c> as it is, a tile icon
+    /// (<c>rnps/&lt;app&gt;/…</c>) under <c>rnps/apps/</c>.
+    /// </summary>
+    public static string InSystemEx(string logical) =>
+        Shipped(logical, out _, out string shipped) ? shipped["/system_ex/".Length..] : logical;
+
+    /// <summary>
     /// Root for <c>/user/app</c>, the installed titles' own folders. Only ever reached through
     /// <see cref="AllAppsBackground"/>: the applier expands it to <c>userapp/&lt;TID&gt;/sce_sys/pic0.dds</c> per title.
     /// </summary>

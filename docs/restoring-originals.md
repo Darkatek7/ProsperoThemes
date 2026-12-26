@@ -16,6 +16,8 @@ repository, and why we don't send them on request. The app uses the copies that 
    even when another tool themed the console first or a backup is gone. The app reads it and never writes to it.
 3. **Your own files from a USB drive** (below).
 
+The icons of the system tiles (Game Library, App Library, Media Gallery and so on) are looked for in the spare copy since 01.000.046.
+
 Every file is compared with the known original of your firmware (size and SHA-256) before it is used. The icon file and the
 backgrounds may also come from another firmware, when they are that firmware's known originals.
 

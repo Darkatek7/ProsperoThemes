@@ -1651,6 +1651,133 @@ public class ThemeApplierTests
         Assert.Equal((1, 1), (spare.Opened, spare.Closed));
     }
 
+    // ---- tile icons (issue 25: Game Library, App Library and Media Gallery kept a theme's icons) ---
+
+    private const string GalleryTile = "rnps/NPXS40075/appdb/default/icon0.png";
+    private const string ShippedGalleryTile = "/system_ex/rnps/apps/NPXS40075/appdb/default/icon0.png";
+    private const string TileBackups = "/data/prospero-themes/backup/original/";
+    private static readonly byte[] TileOriginal = PreviewKit.Png(4, 4, 0, 0, 255), TileTheme = PreviewKit.Png(4, 4, 255, 0, 0), TileOlder = PreviewKit.Png(4, 4, 0, 255, 0);
+
+    private static StockCatalog TileCatalog(bool exists = true) => StockCatalog.Parse(
+        $$"""{"firmware":"14.42","assets":[{"path":"{{Path1}}","stock_sha256":"{{Sha(Live("stock"))}}"}],"tile_icons":[{"path":"{{StoreTile}}","exists":{{(exists ? "true" : "false")}},"stock_sha256":"{{Sha(TileOriginal)}}"},{"path":"{{GalleryTile}}","exists":{{(exists ? "true" : "false")}},"stock_sha256":"{{Sha(TileOriginal)}}"}]}""");
+
+    // No live copies in /mnt/rnps, a theme in the shipped apps; the Store's backup was made from an earlier theme, the Gallery has none.
+    private static FakeDeviceFiles ThemedShippedTiles()
+    {
+        var fake = DeviceWithLive((Dev1, Live("stock")), (ShippedStoreTile, TileTheme), (ShippedGalleryTile, TileTheme));
+        fake.Files[TileBackups + StoreTile] = TileOlder;
+        Index(fake, StoreTile);
+        return fake;
+    }
+
+    [Fact]
+    public void Tile_icons_a_theme_left_in_the_shipped_apps_come_back_from_the_spare_copy()
+    {
+        FakeDeviceFiles fake = ThemedShippedTiles();
+        var spare = new FakeSpare((StoreTile, TileOriginal), (GalleryTile, TileOriginal));
+
+        var (result, found, applier) = RestoreWithSpare(fake, TileCatalog(), spare);
+
+        Assert.True(result.Success, result.Message);
+        Assert.Equal((SpareState.Read, 2), (found.State, found.Found));
+        Assert.Equal(TileOriginal, fake.Files[ShippedStoreTile]);
+        Assert.Equal(TileOriginal, fake.Files[ShippedGalleryTile]);
+        Assert.Equal(TileOriginal, fake.Files[TileBackups + StoreTile]);
+        Assert.Equal(TileOriginal, fake.Files[TileBackups + GalleryTile]);
+        Assert.Contains(fake.Files, f => f.Key.Contains("/backup/replaced/", StringComparison.Ordinal) && f.Value.SequenceEqual(TileOlder));
+        Assert.Empty(applier.NoOriginal);
+    }
+
+    [Fact]
+    public void A_spare_copy_with_a_themed_tile_icon_is_not_used_and_the_user_is_told()
+    {
+        FakeDeviceFiles fake = ThemedShippedTiles();
+        var spare = new FakeSpare((StoreTile, TileTheme), (GalleryTile, TileTheme));
+
+        var (_, found, applier) = RestoreWithSpare(fake, TileCatalog(), spare);
+
+        Assert.Equal(new[] { StoreTile, GalleryTile }, found.NotFound);
+        Assert.Equal(TileOlder, fake.Files[ShippedStoreTile]);   // the backup it has, as before
+        Assert.Equal(TileTheme, fake.Files[ShippedGalleryTile]);
+        Assert.Equal(2, applier.NoOriginal.Count);
+        Assert.Equal(NoOriginalKind.TileIcons, RestoreLimits.Of(applier.NoOriginal));
+    }
+
+    [Fact]
+    public void A_live_tile_icon_comes_back_from_the_shipped_app_when_its_backup_is_a_themes()
+    {
+        var fake = DeviceWithLive((Dev1, Live("stock")), (LiveStoreTile, TileTheme), (ShippedStoreTile, TileOriginal));
+        fake.Directories.Add("/mnt/rnps/apps/NPXS40047");
+        fake.Files[TileBackups + StoreTile] = TileOlder;
+        Index(fake, StoreTile);
+        var spare = new FakeSpare();
+
+        var (result, _, applier) = RestoreWithSpare(fake, TileCatalog(), spare);
+
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(TileOriginal, fake.Files[LiveStoreTile]);
+        Assert.Equal(TileOriginal, fake.Files[TileBackups + StoreTile]);
+        Assert.Equal(0, spare.Opened);
+        Assert.Empty(applier.NoOriginal);
+    }
+
+    [Fact]
+    public void An_original_tile_icon_is_not_overwritten_by_a_themes_backup()
+    {
+        var fake = DeviceWithLive((Dev1, Live("stock")), (ShippedStoreTile, TileOriginal), (ShippedGalleryTile, TileOriginal));
+        fake.Files[TileBackups + StoreTile] = TileTheme;
+        Index(fake, StoreTile);
+
+        var (result, found, _) = RestoreWithSpare(fake, TileCatalog(), new FakeSpare());
+
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(SpareState.NotNeeded, found.State);
+        Assert.Equal(TileOriginal, fake.Files[ShippedStoreTile]);
+        Assert.Equal(TileOriginal, fake.Files[TileBackups + StoreTile]);
+    }
+
+    [Fact]
+    public void Without_measured_tile_icons_a_restore_uses_the_backup_as_before()
+    {
+        FakeDeviceFiles fake = ThemedShippedTiles();
+        var spare = new FakeSpare((StoreTile, TileOriginal), (GalleryTile, TileOriginal));
+
+        var (_, found, applier) = RestoreWithSpare(fake, TileCatalog(exists: false), spare);
+
+        Assert.Equal(SpareState.NotNeeded, found.State);
+        Assert.Equal(TileOlder, fake.Files[ShippedStoreTile]);
+        Assert.Equal(TileTheme, fake.Files[ShippedGalleryTile]);
+        Assert.Empty(applier.NoOriginal);
+    }
+
+    [Fact]
+    public void Every_catalog_with_measured_tile_icons_knows_their_originals()
+    {
+        string folder = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "catalog");
+        foreach (string file in Directory.GetFiles(folder, "*.json"))
+        {
+            string json = File.ReadAllText(file);
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            string[] present = doc.RootElement.TryGetProperty("tile_icons", out var rows)
+                ? rows.EnumerateArray().Where(r => r.GetProperty("exists").GetBoolean()).Select(r => r.GetProperty("path").GetString()!).Order(StringComparer.Ordinal).ToArray()
+                : [];
+            Assert.Equal(present, StockCatalog.Parse(json).Tiles);
+        }
+        StockCatalog catalog = StockCatalog.Parse(File.ReadAllText(Path.Combine(folder, "14.42.json")));
+        Assert.Equal(FirmwareReport.TileIcons.Order(StringComparer.Ordinal), catalog.Tiles);
+        Assert.False(catalog.TryStock(GalleryTile, out _));
+        Assert.True(catalog.IsOriginal(GalleryTile, "9c0e9f73e32d03dad0761168a89cccacceff09e655ebdc634e5b6b12bd82d032"));
+        Assert.False(catalog.IsOriginal(GalleryTile, Sha(TileTheme)));
+        // Sony's older Live TV icon, on untouched 13.00 and 13.20 consoles.
+        Assert.True(catalog.IsOriginal("rnps/NPXS40016/appdb/NPXS40305/icon0.png", "d5fb25466d43aaafa53db23a802e5766c84aba0a97d45882c22f6b75c51c929b"));
+    }
+
+    [Theory]
+    [InlineData("rnps/NPXS40071/appdb/NPXS40139/icon0.png", "rnps/apps/NPXS40071/appdb/NPXS40139/icon0.png")]
+    [InlineData("vsh_asset/bgm_home.at9", "vsh_asset/bgm_home.at9")]
+    public void A_copy_of_system_ex_has_the_tile_icons_under_rnps_apps(string logical, string path) =>
+        Assert.Equal(path, AssetRoots.InSystemEx(logical));
+
     [Fact]
     public void The_spare_copy_is_not_opened_when_the_backups_have_everything()
     {

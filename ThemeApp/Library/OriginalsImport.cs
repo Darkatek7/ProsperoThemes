@@ -117,6 +117,7 @@ public static class SpareOriginals
         try
         {
             missing = applier.MissingOriginals(parts);
+            missing.RemoveAll(applier.ImportShipped);   // needs no spare copy
             if (missing.Count == 0) return new SpareResult(SpareState.NotNeeded, missing, []);
             try
             {
