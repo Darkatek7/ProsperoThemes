@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using ProsperoThemes.App.Library;
 using SharpProspero.Graphics;
 
 namespace ProsperoThemes.App.Ui;
@@ -71,9 +72,9 @@ public sealed partial class ThemeRenderer
     // Horizontal scroll of the avatar row, in pixels: eased toward the offset that keeps the focused card in view.
     private float _avatarScroll;
 
-    private static readonly HintItem[] AvatarConsoleHintItems = [new(PadButton.Cross, "Use console picture"), new(PadButton.Options, "Reload")];
+    private static readonly HintItem[] AvatarConsoleHintItems = [new(PadButton.Cross, L.N("Use console picture")), new(PadButton.Options, L.N("Reload"))];
     private static readonly HintItem[] AvatarHintItems =
-        [new(PadButton.Cross, "Set as picture"), new(PadButton.Triangle, "Remove"), new(PadButton.Options, "Reload")];
+        [new(PadButton.Cross, L.N("Set as picture")), new(PadButton.Triangle, L.N("Remove")), new(PadButton.Options, L.N("Reload"))];
 
     /// <summary>The footer hints while the Library's focus is on the avatar row.</summary>
     private static HintItem[] AvatarHints(ThemeBrowser browser) => browser.AvatarSelected == 0 ? AvatarConsoleHintItems : AvatarHintItems;
@@ -90,7 +91,7 @@ public sealed partial class ThemeRenderer
 
         int items = _avatars.Count + 1;
         int focus = Math.Clamp(browser.AvatarSelected, 0, items - 1);
-        DrawLeft(_heading, lower, "Your avatars", Theme.SafeX, headingY, White);
+        DrawLeft(_heading, lower, L.T("Your avatars"), Theme.SafeX, headingY, White);
         // "3 avatars" shares the heading's baseline; made again only when the list changes.
         bool counted = AvatarsLoaded && _avatars.Count > 0;
         if (_avatarCountFor != _avatars.Count || (_avatarCountText.Length > 0) != counted)
@@ -99,7 +100,7 @@ public sealed partial class ThemeRenderer
             _avatarCountText = counted ? Plural(_avatars.Count, "avatar") : "";
         }
         if (counted)
-            DrawLeft(_small, lower, _avatarCountText, Theme.SafeX + _heading.MeasureText("Your avatars") + 16, headingY + Ascent(_heading) - Ascent(_small), Muted);
+            DrawLeft(_small, lower, _avatarCountText, Theme.SafeX + _heading.MeasureText(L.T("Your avatars")) + 16, headingY + Ascent(_heading) - Ascent(_small), Muted);
 
         // Scroll: like the themes' row, the focused card stays the third one when the row is long enough (and the row never
         // scrolls past its ends); the offset eases toward that, and settles exactly so a still screen is a still picture.
@@ -139,11 +140,11 @@ public sealed partial class ThemeRenderer
         {
             int x = Theme.SafeX + AvatarStride + 8 - RowClipLeft, width = RowClipRight - RowClipLeft - x;
             int mid = ly + AvatarCardH / 2;
-            if (!AvatarsLoaded) DrawLeft(_label, row, "Loading your avatars…", x, mid - _label.LineHeight / 2, Muted);
+            if (!AvatarsLoaded) DrawLeft(_label, row, L.T("Loading your avatars…"), x, mid - _label.LineHeight / 2, Muted);
             else
             {
-                ClipLeft(_label, row, "No avatars yet", x, mid - _label.LineHeight, White, width);
-                ClipLeft(_body, row, "Get some on the Avatars tab, or import .p5avatar files on the USB Import tab.", x, mid + 4, Muted, width);
+                ClipLeft(_label, row, L.T("No avatars yet"), x, mid - _label.LineHeight, White, width);
+                ClipLeft(_body, row, L.T("Get some on the Avatars tab, or import .p5avatar files on the USB Import tab."), x, mid + 4, Muted, width);
             }
         }
     }
@@ -196,8 +197,8 @@ public sealed partial class ThemeRenderer
         }
         if (inUse) Paint.StrokeCircle(c, cx, cy, AvatarFace / 2f + 6, 3f, Accent);
 
-        string title = index == 0 ? "Console picture" : _avatars[index - 1].Name;
-        string line = inUse ? "In use" : index == 0 ? "The console’s own" : "by " + _avatars[index - 1].Author;
+        string title = index == 0 ? L.T("Console picture") : _avatars[index - 1].Name;
+        string line = inUse ? L.T("In use") : index == 0 ? L.T("The console’s own") : L.F("by {0}", _avatars[index - 1].Author);
         int textY = AvatarFaceTop + AvatarFace + 14, room = AvatarCardW - 16;
         DrawCentredClipped(_label, c, title, textY, White, room);
         DrawCentredClipped(_small, c, line, textY + _label.LineHeight + 2, inUse ? Accent : Muted, room);

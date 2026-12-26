@@ -99,7 +99,7 @@ internal static unsafe class Program
     private const int SysNmount = 378;
 
     // Build tag announced on PING, so a client can tell which helper revision it is talking to.
-    private const int BuildTag = 12;
+    private const int BuildTag = 13;
 
     // /system_ex is remounted once per boot. A second MNT_UPDATE on the already writable mount was the
     // last thing before a console hang (2026-10-13), so it is not repeated: not within this helper's
@@ -916,7 +916,7 @@ internal static unsafe class Program
             : StartsWith(path, AppMetaPrefix) ? AppMetaPrefix.Length
             : StartsWith(path, RnpsPrefix) ? RnpsPrefix.Length
             : StartsWith(path, ShippedRnpsPrefix) && IsShippedTileIcon(path) ? ShippedRnpsPrefix.Length
-            : StartsWith(path, UserAppPrefix) && IsUserAppBackground(path) ? UserAppPrefix.Length : -1;
+            : StartsWith(path, UserAppPrefix) && HelperPaths.IsTitlePicture(Span(path)) ? UserAppPrefix.Length : -1;
         if (prefix < 0 || path[prefix] == 0) return false;
         for (int i = 0; path[i] != 0; i++)
         {
@@ -947,24 +947,6 @@ internal static unsafe class Program
             if (path[i] == (byte)'/' && path[i + 1] == (byte)'/') return false;
         }
         return true;
-    }
-
-    /// <summary>
-    /// Under /user/app the helper touches one file per title and nothing else: exactly
-    /// "/user/app/&lt;TID&gt;/sce_sys/pic0.dds" (or its ".tmp"), the title's own entry background.
-    /// </summary>
-    private static bool IsUserAppBackground(byte* path)
-    {
-        int i = UserAppPrefix.Length, start = i;
-        while (path[i] != 0 && path[i] != (byte)'/') i++;
-        if (i == start || i - start > 16 || path[i] != (byte)'/') return false;
-        ReadOnlySpan<byte> tail = "/sce_sys/pic0.dds"u8;
-        for (int k = 0; k < tail.Length; k++)
-            if (path[i + k] != tail[k]) return false;
-        int end = i + tail.Length;
-        if (path[end] == 0) return true;
-        return path[end] == (byte)'.' && path[end + 1] == (byte)'t' && path[end + 2] == (byte)'m'
-            && path[end + 3] == (byte)'p' && path[end + 4] == 0;
     }
 
     /// <summary>

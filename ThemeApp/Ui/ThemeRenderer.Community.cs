@@ -58,10 +58,10 @@ public sealed partial class ThemeRenderer
                 {
                     var hints = new List<HintItem>
                     {
-                        new(PadButton.Cross, update == 1 ? "Update" : "Download"), new(PadButton.Square, "Preview"),
-                        new(PadButton.Triangle, liked == 1 ? "Unlike" : "Like"), new(PadButton.Options, "Refresh"),
+                        new(PadButton.Cross, update == 1 ? L.N("Update") : L.N("Download")), new(PadButton.Square, L.N("Preview")),
+                        new(PadButton.Triangle, liked == 1 ? L.N("Unlike") : L.N("Like")), new(PadButton.Options, L.N("Refresh")),
                     };
-                    if (top == 1) hints.Add(new(PadButton.DPadUp, "Search · Filters"));
+                    if (top == 1) hints.Add(new(PadButton.DPadUp, L.N("Search · Filters")));
                     sets[update][liked][top] = hints.ToArray();
                 }
             }
@@ -70,12 +70,12 @@ public sealed partial class ThemeRenderer
     }
 
     private static readonly HintItem[] CommunityEmptyHints =
-        [new(PadButton.Options, "Refresh"), new(PadButton.DPadUp, "Search · Filters"), new(PadButton.Circle, "Back")];
+        [new(PadButton.Options, L.N("Refresh")), new(PadButton.DPadUp, L.N("Search · Filters")), new(PadButton.Circle, L.N("Back"))];
     // With the filter chips focused: X picks the chip; the d-pad hint says how to get back to the cards when there are some.
     private static readonly HintItem[] CommunityChipHints =
-        [new(PadButton.Cross, "Select"), new(PadButton.DPad, "Move · Down for themes"), new(PadButton.Square, "Sort"), new(PadButton.Circle, "Back")];
+        [new(PadButton.Cross, L.N("Select")), new(PadButton.DPad, L.N("Move · Down for themes")), new(PadButton.Square, L.N("Sort")), new(PadButton.Circle, L.N("Back"))];
     private static readonly HintItem[] CommunityChipEmptyHints =
-        [new(PadButton.Cross, "Select"), new(PadButton.DPad, "Move"), new(PadButton.Square, "Sort"), new(PadButton.Circle, "Back")];
+        [new(PadButton.Cross, L.N("Select")), new(PadButton.DPad, L.N("Move")), new(PadButton.Square, L.N("Sort")), new(PadButton.Circle, L.N("Back"))];
 
     /// <summary>
     /// The footer hints of the store: Update instead of Download for a theme with a newer version, Unlike instead of
@@ -168,7 +168,7 @@ public sealed partial class ThemeRenderer
     private void DrawCommunityHeader(Surface s, ThemeBrowser browser, int count, int enter)
     {
         int y = Theme.ContentTop + enter;
-        DrawLeft(_small, s, "COMMUNITY STORE", Theme.SafeX, y, Accent);
+        DrawLeft(_small, s, L.T("COMMUNITY STORE"), Theme.SafeX, y, Accent);
         int countLeft = Theme.ContentRight;
         if (count > 0)
         {
@@ -177,7 +177,7 @@ public sealed partial class ThemeRenderer
             countLeft -= _small.MeasureText(countText);
         }
         // A muted pointer to the web creator between the two, when the store has one (it is not a control).
-        _communityEyebrowWidth = _communityEyebrowWidth > 0 ? _communityEyebrowWidth : _small.MeasureText("COMMUNITY STORE");
+        _communityEyebrowWidth = _communityEyebrowWidth > 0 ? _communityEyebrowWidth : _small.MeasureText(L.T("COMMUNITY STORE"));
         DrawCommunityCreator(s, Theme.SafeX + _communityEyebrowWidth, y, countLeft);
 
         // The three sorts as a row of capsules: the active one white, the others glass. The Square hint follows on the same line.
@@ -192,7 +192,7 @@ public sealed partial class ThemeRenderer
         }
         // Square sorts only from the chips (on the cards it previews), so the hint shows only then.
         if (browser.CommunityChipFocused || Community.Count == 0)
-            Hint(s, PadButton.Square, "Sort", x + Theme.Unit, top + (CommunitySortH - _small.LineHeight) / 2);
+            Hint(s, PadButton.Square, L.T("Sort"), x + Theme.Unit, top + (CommunitySortH - _small.LineHeight) / 2);
         DrawCommunityChips(s, browser, top);
     }
 
@@ -216,11 +216,11 @@ public sealed partial class ThemeRenderer
     private string _communityChipQuery = "";
     private string CommunityChipLabel(int chip)
     {
-        if (chip == ThemeBrowser.NoAiChip) return "No AI";
+        if (chip == ThemeBrowser.NoAiChip) return L.T("No AI");
         if (chip != ThemeBrowser.SearchChip) return CommunityCategories.LabelAt(ThemeBrowser.CategoryOfChip(chip));
-        if (_communityChipQuery.Length == 0) return "Search";
+        if (_communityChipQuery.Length == 0) return L.T("Search");
         string term = _communityChipQuery.Length > 20 ? _communityChipQuery[..19] + "…" : _communityChipQuery;
-        return "“" + term + "” ×";
+        return L.F("“{0}”", term) + " ×";
     }
 
     /// <summary>
@@ -230,14 +230,16 @@ public sealed partial class ThemeRenderer
     private sealed class SearchChipLabel
     {
         private string _query = "";
-        public string Text { get; private set; } = "Search";
+        public string Text { get; private set; } = L.T("Search");
         public int Width { get; private set; }
+
+        public void Reset() => Width = 0;
 
         public void Update(AtlasFont font, string query)
         {
             if (Width > 0 && query == _query) return;
             _query = query;
-            Text = query.Length == 0 ? "Search" : "“" + (query.Length > 20 ? query[..19] + "…" : query) + "” ×";
+            Text = query.Length == 0 ? L.T("Search") : L.F("“{0}”", query.Length > 20 ? query[..19] + "…" : query) + " ×";
             Width = font.MeasureText(Text) + 2 * CommunityChipPad;
         }
     }
@@ -252,7 +254,7 @@ public sealed partial class ThemeRenderer
             x += _communitySortWidth[i] + Theme.Unit;
         }
         // The chips start a little after the Square hint, which sits one unit after the last pill.
-        _communityChipsLeft = x + Theme.Unit + HintWidth(new HintItem(PadButton.Square, "Sort")) + CommunityChipsGap;
+        _communityChipsLeft = x + Theme.Unit + HintWidth(new HintItem(PadButton.Square, L.N("Sort"))) + CommunityChipsGap;
         int chips = ThemeBrowser.CommunityChipCount;
         _communityChipX = new int[chips];
         _communityChipW = new int[chips];
@@ -462,23 +464,23 @@ public sealed partial class ThemeRenderer
     {
         // Without a store nothing is loading, whatever else the app is busy with.
         string heading, body;
-        if (browser.StoreUrl.Length == 0) { heading = "No store set"; body = "Set the store address on the System tab."; }
-        else if (Busy) { heading = "Loading themes…"; body = "Getting the list from the store."; }
-        else if (CommunityError) { heading = "Can’t load the themes"; body = CommunityStatus; }
+        if (browser.StoreUrl.Length == 0) { heading = L.T("No store set"); body = L.T("Set the store address on the System tab."); }
+        else if (Busy) { heading = L.T("Loading themes…"); body = L.T("Getting the list from the store."); }
+        else if (CommunityError) { heading = L.T("Can’t load the themes"); body = CommunityStatus; }
         else if (CommunityStatus.Length > 0 && CommunityLoadedQuery(browser).Length > 0)
         {
             // A search that found nothing: the chip with the term is how to get every theme back.
-            heading = "No themes match “" + CommunityLoadedQuery(browser) + "”";
-            body = "Try other words, or press X on the search chip to see every theme.";
+            heading = L.F("No themes match “{0}”", CommunityLoadedQuery(browser));
+            body = L.T("Try other words, or press X on the search chip to see every theme.");
         }
         else if (CommunityStatus.Length > 0 && CommunityLoadedCategory(browser) >= 0)
         {
             // A filtered list that came back empty: the store has themes, only none in this category.
-            heading = "No themes in this category yet";
-            body = "Pick another category above, or press Options to check again.";
+            heading = L.T("No themes in this category yet");
+            body = L.T("Pick another category above, or press Options to check again.");
         }
-        else if (CommunityStatus.Length > 0) { heading = "No themes in the store yet"; body = "Press Options to check again."; }
-        else { heading = "No themes loaded"; body = "Press Options to refresh."; }
+        else if (CommunityStatus.Length > 0) { heading = L.T("No themes in the store yet"); body = L.T("Press Options to check again."); }
+        else { heading = L.T("No themes loaded"); body = L.T("Press Options to refresh."); }
         bool failed = !Busy && browser.StoreUrl.Length > 0 && CommunityError;
 
         // The body is wrapped once per text; a failure also says how to retry.
@@ -487,7 +489,7 @@ public sealed partial class ThemeRenderer
             _communityStateHeading = heading;
             _communityStateText = body;
             IReadOnlyList<string> wrapped = _body.Wrap(body, 900, 2);
-            _communityStateBody = failed ? [.. wrapped, "Press Options to try again."] : wrapped;
+            _communityStateBody = failed ? [.. wrapped, L.T("Press Options to try again.")] : wrapped;
         }
         int height = _heading.LineHeight + 12 + _communityStateBody.Count * _body.LineHeight;
         int top = (CommunityGridTop + Theme.ContentBottom - height) / 2 - 24 + enter;
@@ -556,7 +558,7 @@ public sealed partial class ThemeRenderer
         bool downloading = (flags & CommunityFlagDownloading) != 0, queued = (flags & CommunityFlagQueued) != 0;
         if (downloading || queued || update || (flags & CommunityFlagInLibrary) != 0)
         {
-            string text = downloading ? "Downloading" : queued ? "Queued" : update ? "Update" : "In library";
+            string text = downloading ? L.T("Downloading") : queued ? L.T("Queued") : update ? L.T("Update") : L.T("In library");
             Color fill = downloading ? Accent : queued ? Theme.White : update ? Warn : Accent;
             Badge(c, text, CommunityCardW - (_small.MeasureText(text) + 52) - 14, 14, fill);
         }
@@ -567,7 +569,7 @@ public sealed partial class ThemeRenderer
             DrawCommunityHeart(c, 14 + (40 - 22) / 2, 14 + (40 - CommunityHeartHeight(22)) / 2, 22, filled: true, CommunityHeart);
         }
         // AI-generated pictures (the author, the store's check or a moderator says so), after the heart.
-        if (t.Ai) Badge(c, "AI", liked ? 14 + 40 + 8 : 14, 14, Theme.White);
+        if (t.Ai) Badge(c, L.T("AI"), liked ? 14 + 40 + 8 : 14, 14, Theme.White);
 
         DrawCommunityCategories(c, t);
         DrawCommunityPanel(c, t, update, liked);
@@ -716,8 +718,8 @@ public sealed partial class ThemeRenderer
         string[] parts = text.Split(" · ");
         for (int keep = parts.Length - 1; keep >= 1; keep--)
         {
-            string kept = string.Join(" · ", parts, 0, keep), rest = " · +" + (parts.Length - keep);
-            if (_small.MeasureText(kept + rest + " more") <= width) return kept + rest + " more";
+            string kept = string.Join(" · ", parts, 0, keep), rest = " · +" + (parts.Length - keep), more = L.F("{0} more", kept + rest);
+            if (_small.MeasureText(more) <= width) return more;
             if (_small.MeasureText(kept + rest) <= width) return kept + rest;
         }
         return FitCommunityLine(_small, parts[0], width);

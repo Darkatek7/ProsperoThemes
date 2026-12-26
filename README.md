@@ -27,6 +27,9 @@ A theme manager for the PS5 home screen, as a native homebrew app (title ID `PPS
   app offers that (a changed profile picture too); it takes a few seconds and the app stays open. If the home screen does not come back steadily,
   the helper puts the previous files back. Under OnionHEN the app does not restart the home screen; the changes show after
   the next console restart.
+- **Languages:** the app speaks the console's language: English, German, Spanish, French or Brazilian Portuguese, and English
+  on any other. The Language row on the System tab picks one by hand.
+  [How to add one](ThemeApp/README.md#languages).
 
 ## Requirements
 
@@ -45,7 +48,7 @@ Install it from the homebrew catalog ([homebrew.page](https://homebrew.page/), P
 3. ShadowMountPlus registers it, and Prospero Themes appears on the home screen.
 
 Your library, backups and settings live in `/data/prospero-themes/`, so updating the app keeps them. A release with
-a new ThemeHelper (01.000.032 is the latest) needs one console restart after the update, because a running payload cannot
+a new ThemeHelper (01.000.048 is the latest) needs one console restart after the update, because a running payload cannot
 be replaced; the app says so when it finds the old helper.
 
 ## Update in the app
@@ -148,6 +151,17 @@ a theme can change (sizes, hashes, formats, the icon list). Open an issue on thi
 attach the file; `ThemePackCreator/theme_pack.py catalog-from-report` turns it into a catalog for that firmware. Once
 the store serves that catalog, every console on that firmware gets it at its next start, before the next app release
 bundles it.
+
+Until then the app goes by the firmware next to yours: the system files a theme can change, except the icon container, are the same on
+every firmware measured so far. A file that matches is known as the original, so Restore defaults can also look for it in the spare
+system copy. A file that does not match may simply be your firmware's own, so it is never called a theme's for that alone.
+
+## Icons of games
+
+A theme can bring its own icon for single games and apps (since 01.000.048). The app replaces the icon the home screen shows for that
+title and leaves out the titles you don't have. They belong to the part "Tile icons", show after the home screen or the console
+restarts, and Restore defaults brings the original icons back. Older app versions apply such a theme too, but its game icons only
+show for games installed from a package.
 
 ## Avatars
 

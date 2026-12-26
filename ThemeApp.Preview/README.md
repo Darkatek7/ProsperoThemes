@@ -14,6 +14,8 @@ character, Escape cancels, O saves), and Restore defaults asks in a dialog first
 beneath the picture provide
 the same controls. The server binds only to loopback and uses one preview session.
 
+Append `-- --lang de` (or `es`, `fr`, `pt-BR`) to see the app in that language, also with the options below.
+
 Append `-- --screenshots` to write native-rendered PNG files to `out/` for Library (also with the Applied badge),
 Detail, the Apply, scope and Restore dialogs, Preview, Artwork, Community, Import, System (every row focused),
 the store-address keyboard and the three toasts. Set `PREVIEW_LIBRARY` to a folder of `.p5theme` packs to add them to

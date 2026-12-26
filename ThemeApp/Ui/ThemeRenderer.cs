@@ -45,6 +45,15 @@ public sealed partial class ThemeRenderer : IDisposable
     /// <summary>A short status line from the app. The header no longer draws it (it only shows a spinner while <see cref="Busy"/>); kept so callers need no change.</summary>
     public string Status { get; set; } = "Local library";
     public bool Busy { get; set; }
+
+    /// <summary>
+    /// Only a store list or its pictures load, which step aside for any other job: the spinner turns, but buttons work and a toast
+    /// fades like in an idle app.
+    /// </summary>
+    public bool OnlyLoads { get; set; }
+
+    // A job runs that a press has to wait for.
+    private bool Working => Busy && !OnlyLoads;
     /// <summary>The result of the last import, shown on the USB Import screen. Other outcomes go to <see cref="Notify"/>.</summary>
     public string LibraryStatus { get; set; } = "";
     /// <summary>
@@ -292,10 +301,47 @@ public sealed partial class ThemeRenderer : IDisposable
     /// <summary>The library pack the last <see cref="Draw"/> showed as the selected one (the hero, the detail, the preview); for the tests.</summary>
     internal ThemeLibraryEntry? DrawnEntry => _selected;
 
+    // The language (L.Version) the kept texts and widths were made in.
+    private int _textVersion = L.Version;
+
+    // Another language is active: every text, width and baked card that was made in the old one is dropped and made again when it
+    // is next drawn. A notice on screen and the result of the last import keep the language they came in.
+    private void RemakeTexts()
+    {
+        _textVersion = L.Version;
+        ReleaseDialogBase();
+        Array.Clear(_dialogBody);
+        (_dialogCard, _dialogAvatar, _dialogStoreAvatar) = (null, null, null);
+        (_tabX, _tabWidth) = (null, null);
+        // System: the setters and texts that are made when a value comes in, then the measured widths.
+        ReportCode = _reportCode;
+        NewerVersion = _newerVersion;
+        _restoreRowText = RestoreLimits.RowText(_noOriginalKinds);
+        (_sysFirmwareFor, _sysCountFor, _sysSegmentOwnWidth, _sysLanguageWidth) = (null, -1, 0, 0);
+        // Library and details.
+        _summaries.Clear();
+        (_hero, _lookFor, _emptyText, _noMatchFor, _countFor) = (null, null, null, null, -1);
+        _libraryChip.Reset();
+        if (_detail is { } detail) _libraryImages.Remove(detail.PanelKey);
+        (_detail, _detailApplyLabelWidth) = (null, 0);
+        _avatarImages.Clear();
+        _avatarCountFor = -1;
+        // The two store tabs and the pointers to the web creator.
+        _communityContents.Clear();
+        _communityStamps.Clear();
+        (_communitySortWidth, _communityChipX, _communityChipW) = (null, null, null);
+        (_communityEyebrowWidth, _communityCountFor) = (0, -1);
+        _avatarStoreStamps.Clear();
+        _avatarStoreCountFor = -1;
+        _avatarStoreChip.Reset();
+        _creatorStoreFor = "";
+    }
+
     public void Draw(Surface surface, ThemeBrowser browser, IReadOnlyList<ThemeLibraryEntry> entries, double seconds, double delta = 1.0 / 60)
     {
         _frameDelta = delta;
         _now = seconds;
+        if (_textVersion != L.Version) RemakeTexts();
         UpdateCreator(browser.StoreUrl);
         if (_noticeFresh) { _noticeAt = seconds; _noticeFresh = false; }
         if (browser.View != _previousView) { _previousView = browser.View; _viewStart = seconds; }
@@ -411,11 +457,16 @@ public sealed partial class ThemeRenderer : IDisposable
         string[] parts = version.Split('.');
         if (parts.Length == 3 && parts[1].Length == 3 && int.TryParse(parts[0], out int major) && int.TryParse(parts[1], out _))
             return $"{major}.{parts[1][..2]}";
-        return version.Length == 0 ? "unknown" : version;
+        return version.Length == 0 ? L.T("unknown") : version;
     }
 
-    /// <summary>"1 theme", "3 themes": the count with a regular English plural.</summary>
-    public static string Plural(int count, string noun) => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
+    /// <summary>"1 theme", "3 themes": the count with its noun, in the active language.</summary>
+    public static string Plural(int count, string noun) => noun switch
+    {
+        "theme" => L.P(count, "{0} theme", "{0} themes"),
+        "avatar" => L.P(count, "{0} avatar", "{0} avatars"),
+        _ => count == 1 ? $"1 {noun}" : $"{count} {noun}s",
+    };
 
     public void Dispose()
     {

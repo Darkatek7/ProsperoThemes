@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using ProsperoThemes.App.Library;
 using SharpProspero.Graphics;
 
 namespace ProsperoThemes.App.Ui;
@@ -94,7 +95,7 @@ public sealed partial class ThemeRenderer
         if (url is null) return;
         _creatorUrl = url;
         _creatorAddress = CreatorAddressOf(url);
-        _creatorCaption = CreatorCaptionPrefix + _creatorAddress;
+        _creatorCaption = L.T(CreatorCaptionPrefix) + _creatorAddress;
         _creatorCaptionWidth = _small.MeasureText(_creatorCaption);
 
         QrCode? code = QrCode.Encode(url);
@@ -103,7 +104,7 @@ public sealed partial class ThemeRenderer
 
         // The card's texts, wrapped once for the width they have.
         int inner = Theme.ContentWidth - ImportPairedWidth - CreatorGap - 2 * ImportCardPad;
-        _creatorIntroText = _body.Wrap(CreatorIntro, inner, CreatorIntroLines);
+        _creatorIntroText = _body.Wrap(L.T(CreatorIntro), inner, CreatorIntroLines);
         int beside = inner - _creatorPlate.Width - CreatorGap;
         _creatorAddressLines = _body.MeasureText(_creatorAddress) <= beside ? [_creatorAddress] : SplitAddress(_creatorAddress);
     }
@@ -150,7 +151,7 @@ public sealed partial class ThemeRenderer
 
         int left = x + ImportCardPad, inner = width - 2 * ImportCardPad;
         int top = y + 48;
-        ClipLeft(_screenHeading, s, CreatorHeading, left - SysHeadingOptical, top, White, inner);
+        ClipLeft(_screenHeading, s, L.T(CreatorHeading), left - SysHeadingOptical, top, White, inner);
         top += _screenHeading.LineHeight + 8;
         for (int i = 0; i < _creatorIntroText.Count; i++)   // indexed: a foreach over the interface would allocate every frame
         {
@@ -165,7 +166,7 @@ public sealed partial class ThemeRenderer
         int textX = left + plate.Width + CreatorGap, textWidth = left + inner - textX;
         int block = _small.LineHeight + 8 + _creatorAddressLines.Count * _body.LineHeight;
         int textY = plateY + (plate.Height - block) / 2;
-        ClipLeft(_small, s, CreatorScan, textX, textY, Accent, textWidth);
+        ClipLeft(_small, s, L.T(CreatorScan), textX, textY, Accent, textWidth);
         textY += _small.LineHeight + 8;
         for (int i = 0; i < _creatorAddressLines.Count; i++)
         {
@@ -184,8 +185,8 @@ public sealed partial class ThemeRenderer
         {
             _emptyForCreator = creator;
             _emptyText = creator
-                ? _body.Wrap(CreatorEmptyLibrary, 760, 3)
-                : _body.Wrap("Copy theme packs from a USB drive on the USB Import tab, or pick some on the Themes tab.", 760, 2);
+                ? _body.Wrap(L.T(CreatorEmptyLibrary), 760, 3)
+                : _body.Wrap(L.T("Copy theme packs from a USB drive on the USB Import tab, or pick some on the Themes tab."), 760, 3);
         }
         return _emptyText;
     }

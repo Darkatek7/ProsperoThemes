@@ -31,6 +31,7 @@ public static class LookPack
     {
         var targets = new List<ThemePackTarget>();
         var index = new Dictionary<string, int>(StringComparer.Ordinal);
+        var replaced = new HashSet<int>();   // places in targets that no longer count
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         var apps = new Dictionary<string, string>(StringComparer.Ordinal);
         var icons = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -48,6 +49,10 @@ public static class LookPack
         foreach (LookLayer layer in look)
         {
             ThemePack pack = open(layer);
+            // A main background also goes to the system tiles its pack does not name, over what an earlier layer gave them.
+            if ((layer.Parts & ThemePart.Background) != 0 && pack.Manifest.Targets.Any(t => t.Path == AssetRoots.HubBackground))
+                foreach (string tile in AssetRoots.SystemTileBackgrounds)
+                    if (index.Remove(tile, out int gone)) replaced.Add(gone);
             foreach (ThemePackTarget target in pack.ApplicableTargets())
             {
                 if ((ThemeParts.Of(target) & layer.Parts) == 0) continue;
@@ -77,7 +82,8 @@ public static class LookPack
             if ((layer.Parts & ThemePart.Background) != 0) cover = picture ?? cover;
             anyCover = picture ?? anyCover;
         }
-        if (targets.Count == 0) throw new ThemePackException("The look has nothing to save.");
+        targets = targets.Where((_, at) => !replaced.Contains(at)).ToList();
+        if (targets.Count == 0) throw new ThemePackException(L.T("The look has nothing to save."));
         cover ??= anyCover;
 
         // The id says what the mix writes, so saving the same look twice gives the same id.
@@ -102,9 +108,9 @@ public static class LookPack
         byte[] archive = StoredZip.Write(entries);
 
         if (archive.Length > ThemeArchive.MaxArchiveBytes)
-            throw new ThemePackException($"The mix would be {archive.Length / (1024 * 1024)} MiB; a pack may be 48 MiB at most.");
+            throw new ThemePackException(L.F("The mix would be {0} MiB; a pack may be 48 MiB at most.", archive.Length / (1024 * 1024)));
         PackReport report = ThemePack.Open(archive).Validate();
-        if (report.Errors.FirstOrDefault() is { } error) throw new ThemePackException("The mix is not a valid pack: " + error.Message);
+        if (report.Errors.FirstOrDefault() is { } error) throw new ThemePackException(L.F("The mix is not a valid pack: {0}", error.Message));
         return new Mix(archive, manifest);
     }
 

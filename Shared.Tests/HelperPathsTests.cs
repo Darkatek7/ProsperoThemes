@@ -97,6 +97,7 @@ public class HelperPathsTests
     [Theory]
     [InlineData("eboot.bin", true)]
     [InlineData("sce_sys/prospero-themes/blue-hour.p5theme", true)]
+    [InlineData("sce_sys/prospero-themes/lang/pt-BR.json", true)]
     [InlineData("a_b-c.d", true)]
     [InlineData("", false)]
     [InlineData("/eboot.bin", false)]
@@ -183,4 +184,21 @@ public class HelperPathsTests
     [InlineData("", "")]
     public void The_spare_system_copy_is_the_one_that_is_not_in_use(string active, string spare) =>
         Assert.Equal(spare, Encoding.ASCII.GetString(HelperPaths.SpareSystemDevice(Encoding.ASCII.GetBytes(active))));
+
+    [Theory]
+    [InlineData("/user/app/PPSA01650/sce_sys/pic0.dds", true)]
+    [InlineData("/user/app/PPSA01650/sce_sys/pic0.dds.tmp", true)]
+    [InlineData("/user/app/PPSA01650/sce_sys/icon0.png", true)]
+    [InlineData("/user/app/PPSA01650/sce_sys/icon0.png.tmp", true)]
+    [InlineData("/user/app/PPSA01650/sce_sys/icon0.dds", false)]
+    [InlineData("/user/app/PPSA01650/sce_sys/icon0.png.tmp.tmp", false)]
+    [InlineData("/user/app/PPSA01650/sce_sys/param.json", false)]
+    [InlineData("/user/app/PPSA01650/icon0.png", false)]
+    [InlineData("/user/app/PPSA01650/x/sce_sys/icon0.png", false)]
+    [InlineData("/user/app/../sce_sys/icon0.png", false)]
+    [InlineData("/user/app//sce_sys/icon0.png", false)]
+    [InlineData("/user/app/PPSA01650PPSA01650/sce_sys/icon0.png", false)]
+    [InlineData("/user/appmeta/PPSA01650/sce_sys/icon0.png", false)]
+    public void Of_a_title_only_its_background_and_its_icon_may_be_written(string path, bool allowed) =>
+        Assert.Equal(allowed, HelperPaths.IsTitlePicture(path));
 }

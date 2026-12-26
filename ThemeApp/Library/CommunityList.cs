@@ -19,10 +19,13 @@ public sealed record CommunityTheme(
     /// library's own line for the same pack: the music counts as one of its sounds. The store's summary has no video
     /// count, so that is absent.
     /// </summary>
-    public string Contents => PackSummary.Format(Fallback, AllApps, PerApp, Icons, Tiles, Sounds + (Music ? 1 : 0));
+    public string Contents => PackSummary.Format(Fallback, AllApps, PerApp, Icons, Tiles, Sounds + (Music ? 1 : 0), gameIcons: GameIcons);
 
     /// <summary>Background music (bgm_*.at9) is in the pack; false from a store that predates the music count.</summary>
     public bool Music { get; init; }
+
+    /// <summary>Tile icons of single games and apps; 0 from a store that predates the count.</summary>
+    public int GameIcons { get; init; }
 
     /// <summary>UI sounds and other system sound files besides the music; 0 from a store that predates the count.</summary>
     public int Sounds { get; init; }
@@ -50,7 +53,11 @@ public sealed record CommunityTheme(
 }
 
 /// <summary>One theme category: the id the store's API uses and the label the app shows.</summary>
-public readonly record struct CommunityCategory(string Id, string Label);
+public readonly record struct CommunityCategory(string Id, string Label)
+{
+    /// <summary>The label's key in the language files: "Space" is also a key of the keyboard.</summary>
+    public string Key { get; } = "category:" + Id;
+}
 
 /// <summary>
 /// The store's fixed category list, in the order the filter chips show it. MUST MATCH <c>web/shared/src/categories.ts</c>
@@ -88,8 +95,8 @@ public static class CommunityCategories
     /// <summary>The id at <paramref name="index"/> (an index into <see cref="List"/>), or null for -1 ("All") and anything out of range.</summary>
     public static string? IdAt(int index) => (uint)index < (uint)List.Length ? List[index].Id : null;
 
-    /// <summary>The label at <paramref name="index"/>, or "All" for -1 and anything out of range.</summary>
-    public static string LabelAt(int index) => (uint)index < (uint)List.Length ? List[index].Label : "All";
+    /// <summary>The label at <paramref name="index"/> in the active language, or "All" for -1 and anything out of range.</summary>
+    public static string LabelAt(int index) => (uint)index < (uint)List.Length ? L.T(List[index].Key, List[index].Label) : L.T("All");
 }
 
 /// <summary>
@@ -116,9 +123,9 @@ public static class CommunityList
 
     public static string Label(CommunitySort sort) => sort switch
     {
-        CommunitySort.Downloads => "Most downloaded",
-        CommunitySort.New => "New",
-        _ => "Top rated",
+        CommunitySort.Downloads => L.T("Most downloaded"),
+        CommunitySort.New => L.T("New"),
+        _ => L.T("Top rated"),
     };
 
     /// <summary>
@@ -173,6 +180,7 @@ public static class CommunityList
                 ThumbUrl = Absolute(baseUrl, e.GetString("thumbUrl")),
                 Music = s.GetBool("music"),
                 Sounds = s.GetInt("sounds"),
+                GameIcons = s.GetInt("appIcons"),
                 Ai = e.GetBool("ai"),
             });
         }

@@ -207,9 +207,9 @@ public static class AppInstall
         try { answerBody = host.AskShadowMount(); }
         catch { /* ShadowMount is not there or does not answer: the scan roots decide */ }
         ShadowAnswer answer = ParseShadowMount(answerBody);
-        if (answer.Kind == ShadowKind.Image) throw new AppInstallException(DiskImage);
+        if (answer.Kind == ShadowKind.Image) throw new AppInstallException(L.T(DiskImage));
         if (answer.Kind == ShadowKind.Folder && !HelperPaths.IsInstallFolder(answer.Path))
-            throw new AppInstallException("This app can’t write to " + answer.Path + ". Update it by hand.");
+            throw new AppInstallException(L.F("This app can’t write to {0}. Update it by hand.", answer.Path));
 
         IDeviceFiles files = Guard(host.HelperFiles());
         if (answer.Kind == ShadowKind.Folder)
@@ -226,8 +226,8 @@ public static class AppInstall
         Scan(files, runningVersion, found);
         if (found.Count == 1) return new InstallTarget(found[0], files);
         if (found.Count > 1)
-            throw new AppInstallException("Prospero Themes is installed in more than one place (" + string.Join(", ", found) + "). Update it by hand.");
-        throw new AppInstallException("Can’t find the folder this app is installed in. Update it where you installed it from.");
+            throw new AppInstallException(L.F("Prospero Themes is installed in more than one place ({0}). Update it by hand.", string.Join(", ", found)));
+        throw new AppInstallException(L.T("Can’t find the folder this app is installed in. Update it where you installed it from."));
     }
 
     // Candidates whose param.json is this app at this version.
@@ -308,15 +308,15 @@ public static class AppInstall
     public static Package Open(byte[] zipBytes, AppUpdate.ZipInfo expected, string version)
     {
         if (zipBytes.Length != expected.Bytes)
-            throw new AppInstallException($"The download is {zipBytes.Length} bytes, not the {expected.Bytes} the store announced. Nothing was changed.");
-        if (zipBytes.Length > AppUpdate.MaxZipBytes) throw new AppInstallException("The download is larger than 64 MiB. Nothing was changed.");
+            throw new AppInstallException(L.F("The download is {0} bytes, not the {1} the store announced. Nothing was changed.", zipBytes.Length, expected.Bytes));
+        if (zipBytes.Length > AppUpdate.MaxZipBytes) throw new AppInstallException(L.T("The download is larger than 64 MiB. Nothing was changed."));
         if (!string.Equals(Sha256.HashHex(zipBytes), expected.Sha256, StringComparison.OrdinalIgnoreCase))
-            throw new AppInstallException("The download does not match its SHA-256. Nothing was changed.");
+            throw new AppInstallException(L.T("The download does not match its SHA-256. Nothing was changed."));
 
         ZipArchive zip;
         try { zip = ZipArchive.Open(zipBytes); }
-        catch (Exception ex) { throw new AppInstallException("The download is not a readable ZIP: " + ex.Message + " Nothing was changed."); }
-        if (zip.Entries.Count > MaxEntries) throw new AppInstallException("The ZIP has too many files. Nothing was changed.");
+        catch (Exception ex) { throw new AppInstallException(L.F("The download is not a readable ZIP: {0} Nothing was changed.", ex.Message)); }
+        if (zip.Entries.Count > MaxEntries) throw new AppInstallException(L.T("The ZIP has too many files. Nothing was changed."));
 
         var files = new List<Item>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -325,25 +325,25 @@ public static class AppInstall
         {
             string? relative = RelativePath(entry);
             if (relative is null) continue;   // a folder entry
-            if (!seen.Add(relative)) throw new AppInstallException($"The ZIP names {relative} twice. Nothing was changed.");
-            if (entry.Method is not (0 or 8)) throw new AppInstallException($"{relative} is compressed in a way this app can’t read. Nothing was changed.");
+            if (!seen.Add(relative)) throw new AppInstallException(L.F("The ZIP names {0} twice. Nothing was changed.", relative));
+            if (entry.Method is not (0 or 8)) throw new AppInstallException(L.F("{0} is compressed in a way this app can’t read. Nothing was changed.", relative));
             if (entry.UncompressedSize < 0 || entry.UncompressedSize > MaxFileBytes)
-                throw new AppInstallException($"{relative} is too large. Nothing was changed.");
+                throw new AppInstallException(L.F("{0} is too large. Nothing was changed.", relative));
             total += entry.UncompressedSize;
-            if (total > MaxExpandedBytes) throw new AppInstallException("The ZIP expands to more than the update allows. Nothing was changed.");
+            if (total > MaxExpandedBytes) throw new AppInstallException(L.T("The ZIP expands to more than the update allows. Nothing was changed."));
             files.Add(new Item(relative, entry));
         }
         if (!seen.Contains(EbootEntry) || !seen.Contains(ParamEntry))
-            throw new AppInstallException($"The ZIP has no {TopFolder}{EbootEntry} or no {TopFolder}{ParamEntry}. Nothing was changed.");
+            throw new AppInstallException(L.F("The ZIP has no {0} or no {1}. Nothing was changed.", TopFolder + EbootEntry, TopFolder + ParamEntry));
 
         Item param = files.Find(i => i.Relative == ParamEntry)!;
         string text;
         try { text = Encoding.UTF8.GetString(zip.Extract(param.Entry)); }
-        catch (Exception ex) { throw new AppInstallException("param.json in the ZIP can’t be read: " + ex.Message + " Nothing was changed."); }
+        catch (Exception ex) { throw new AppInstallException(L.F("param.json in the ZIP can’t be read: {0} Nothing was changed.", ex.Message)); }
         if (!JsonValue.TryParse(text, out JsonValue root) || root.GetString("titleId") != TitleId)
-            throw new AppInstallException("The ZIP is not Prospero Themes (" + ParamEntry + " does not name " + TitleId + "). Nothing was changed.");
+            throw new AppInstallException(L.F("The ZIP is not Prospero Themes ({0} does not name {1}). Nothing was changed.", ParamEntry, TitleId));
         if (root.GetString("contentVersion") != version)
-            throw new AppInstallException($"The ZIP holds version {root.GetString("contentVersion")}, not {version} as announced. Nothing was changed.");
+            throw new AppInstallException(L.F("The ZIP holds version {0}, not {1} as announced. Nothing was changed.", root.GetString("contentVersion"), version));
 
         return new Package(version, zip, Order(files));
     }
@@ -356,7 +356,7 @@ public static class AppInstall
     {
         string name = entry.Name;
         string shown = name.Length > 60 ? name[..60] + "…" : name;
-        string bad = $"The ZIP holds a file this app won’t write (“{shown}”). Nothing was changed.";
+        string bad = L.F("The ZIP holds a file this app won’t write (“{0}”). Nothing was changed.", shown);
         if (name.Length == 0 || name[0] == '/' || name.Contains('\\') || name.Contains("..", StringComparison.Ordinal)) throw new AppInstallException(bad);
         foreach (char c in name)
             if (c < 33 || c > 126) throw new AppInstallException(bad);
@@ -412,10 +412,10 @@ public static class AppInstall
         for (int i = 0; i < package.Items.Count; i++)
         {
             Item item = package.Items[i];
-            progress?.Report("Installing", i + 1, package.Items.Count);
+            progress?.Report(L.N("Installing"), i + 1, package.Items.Count);
             string path = target.Folder + "/" + item.Relative, tmp = path + ".tmp";
             if (!HelperPaths.IsInstallPath(tmp))
-                throw new AppInstallException($"ThemeHelper won’t write {item.Relative}. Update it by hand.");
+                throw new AppInstallException(L.F("ThemeHelper won’t write {0}. Update it by hand.", item.Relative));
             try
             {
                 byte[] data = package.Zip.Extract(item.Entry);
@@ -430,7 +430,7 @@ public static class AppInstall
                 if (folders.Add(parent)) files.CreateDirectoryRecursive(parent);
                 files.WriteAllBytes(tmp, data);
                 files.Move(tmp, path);
-                if (files.Hash(path) != hash) throw new AppInstallException($"{item.Relative} did not read back as written.");
+                if (files.Hash(path) != hash) throw new AppInstallException(L.F("{0} did not read back as written.", item.Relative));
                 written++;
                 if (item.Relative == HelperEntry) helperChanged = true;
             }
@@ -442,7 +442,7 @@ public static class AppInstall
     private static AppInstallException Stopped(string relative, string reason) =>
         reason == RestartOnce
             ? new AppInstallException(RestartOnce)
-            : new AppInstallException($"The update stopped at {relative}: {reason} Run it again; the old version still starts until the last file is in.");
+            : new AppInstallException(L.F("The update stopped at {0}: {1} Run it again; the old version still starts until the last file is in.", relative, reason));
 
     private static bool SameAlready(IDeviceFiles files, string path, int length, string hash)
     {
@@ -452,6 +452,6 @@ public static class AppInstall
 
     /// <summary>What to tell the user when the files are in.</summary>
     public static string DoneText(string version, InstallResult result) =>
-        $"Prospero Themes {version} is installed. Close the app and start it again." +
-        (result.HelperChanged ? " This version has a new theme helper: restart the console once as well." : "");
+        L.F("Prospero Themes {0} is installed. Close the app and start it again.", version) +
+        (result.HelperChanged ? " " + L.T("This version has a new theme helper: restart the console once as well.") : "");
 }

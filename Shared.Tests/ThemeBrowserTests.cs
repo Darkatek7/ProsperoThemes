@@ -888,6 +888,11 @@ public class ThemeBrowserTests
         browser.Update(O);
 
         browser.Update(Down);
+        browser.Update(X);                                          // Language: the next one
+        Assert.Equal(ThemeAction.ChangeLanguage, browser.TakeAction());
+        Assert.Equal(1, browser.LanguageStep);
+
+        browser.Update(Down);
         browser.Update(X);                                          // Firmware report asks: save, or save and send
         Assert.Equal(DialogKind.FirmwareReport, browser.Dialog);
         Assert.Equal(0, browser.DialogFocus);
@@ -1094,6 +1099,7 @@ public class ThemeBrowserTests
         Assert.Equal(ThemeAction.Busy, browser.TakeAction());
         browser.Update(Down);                                       // AI themes only filters the store list
         browser.Update(Down);
+        browser.Update(Down);                                       // Language only changes what the app shows
         browser.Update(Down);
         browser.Update(X, busy: true);                              // Firmware report
         Assert.Equal(ThemeAction.Busy, browser.TakeAction());

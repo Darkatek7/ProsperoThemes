@@ -142,7 +142,7 @@ public static class AppData
         }
         catch (IOException local)
         {
-            return SwitchToHelper(out string? problem) ? null : $"{local.Message}. {problem}";
+            return SwitchToHelper(out string? problem) ? null : $"{local.Message}. {ThemeHelperClient.Shown(problem!)}";
         }
         try { ThemeHelperClient.MakeDirectories(Root); return null; }
         catch (Exception ex) { return ex.Message; }

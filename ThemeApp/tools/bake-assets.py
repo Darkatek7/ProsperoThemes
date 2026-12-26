@@ -14,12 +14,16 @@ ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "assets"
 # New characters go at the end, so the glyphs already in an atlas keep their cells.
 CHARS = "".join(chr(i) for i in range(32, 127)) + "äöüÄÖÜßéèàáçñ…·–×" + "„“”‚‘’"
+# The languages of the app: the rest of Latin-1 (the no-break space French puts before ? ! : ; included; the soft hyphen is no
+# glyph), and what French, Spanish and Portuguese need beyond it.
+CHARS += "".join(chr(i) for i in range(0xA0, 0x100) if i != 0xAD and chr(i) not in CHARS) + "œŒŸ€‹›—"
 # (size, weight, file stem). The stem is inter-<size> unless two weights of one size exist, which need their own name.
 FONTS = [(22, 400, None), (28, 400, None), (36, 600, None), (76, 600, None), (48, 600, None), (28, 600, "inter-28-semibold")]
 
 
 def bake_font(size: int, weight: int, stem: str | None = None):
-    font = ImageFont.truetype(str(ASSETS / "source" / "Inter.ttf"), size)
+    # The basic layout on every machine: with libraqm installed Pillow measures some widths a pixel wider or narrower.
+    font = ImageFont.truetype(str(ASSETS / "source" / "Inter.ttf"), size, layout_engine=ImageFont.Layout.BASIC)
     font.set_variation_by_axes([14, weight])
     cell = math.ceil(size * 1.5)
     height = sum(font.getmetrics()) + 4

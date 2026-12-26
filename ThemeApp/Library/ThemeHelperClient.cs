@@ -22,12 +22,20 @@ public static class ThemeHelperClient
     public const int Port = 9071;
     public const int LoaderPort = 9021;
     /// <summary>The build tag this app expects; ThemeHelper/Program.cs BuildTag.</summary>
-    public const int ExpectedTag = 12;
+    public const int ExpectedTag = 13;
     /// <summary>
-    /// The oldest running helper the app still works with. v12 only added SPARE, so after an update the app goes on with a running
-    /// v11 and says that a restart is needed only when a restore wants the spare system copy (<see cref="SpareSystem"/>).
+    /// The oldest running helper the app still works with. v12 only added SPARE and v13 the titles' tile icons, so after an update the
+    /// app goes on with a running v11 and says that a restart is needed only when a restore wants the spare system copy
+    /// (<see cref="SpareSystem"/>) or a theme has icons for games (<see cref="WritesTitleIcons"/>).
     /// </summary>
     public const int OldestTag = 11;
+
+    // The tag of the helper that answered last; 0 before any did.
+    private static volatile int _runningTag;
+
+    /// <summary>Whether the running helper writes the titles' tile icons (v13).</summary>
+    public static bool WritesTitleIcons => _runningTag >= 13;
+
     /// <summary>The start of the problem <see cref="EnsureRunning"/> reports when another build of the helper holds the port.</summary>
     public const string DifferentHelperPrefix = "A different theme helper is already running";
     public const string ElfPath = DeviceThemeLibrary.AssetRoot + "/ThemeHelper.elf";
@@ -47,11 +55,11 @@ public static class ThemeHelperClient
         if (reply is not null) return CheckTag(reply);
         // Something accepted the connection but did not answer: a busy helper looks like this, so a
         // second copy is not loaded on top of it.
-        if (listening) return "The theme helper isn’t responding. Please restart the console.";
+        if (listening) return NotResponding;
 
         byte[] elf;
         try { elf = FileSystem.ReadAllBytes(ElfPath); }
-        catch (Exception ex) { return "The theme helper is missing from the app package: " + ex.Message; }
+        catch (Exception ex) { return string.Format(Missing, ex.Message); }
 
         try
         {
@@ -60,7 +68,7 @@ public static class ThemeHelperClient
         }
         catch (Exception)
         {
-            return "No ELF loader on port " + LoaderPort + ". Start the jailbreak or elfldr first.";
+            return string.Format(NoLoader, LoaderPort);
         }
 
         for (int attempt = 0; attempt < 50; attempt++)
@@ -69,9 +77,30 @@ public static class ThemeHelperClient
             reply = TryPing(out _);
             if (reply is not null) return CheckTag(reply);
         }
-        return "The theme helper was sent to the ELF loader on port " + LoaderPort + " but did not start. " +
+        return string.Format(NotStarted, LoaderPort);
+    }
+
+    // What EnsureRunning reports. It stays English there, since the firmware report records it and AppInstall compares it.
+    private const string NotResponding = "The theme helper isn’t responding. Please restart the console.",
+        Missing = "The theme helper is missing from the app package: {0}",
+        NoLoader = "No ELF loader on port {0}. Start the jailbreak or elfldr first.",
+        NotStarted = "The theme helper was sent to the ELF loader on port {0} but did not start. " +
             "Please report your jailbreak and loader at github.com/Darkatek7/ProsperoThemes/issues " +
-            "with a firmware report (System tab, Firmware report).";
+            "with a firmware report (System tab, Firmware report).",
+        Different = DifferentHelperPrefix + " ({0}). Please restart the console.";
+    private static readonly string[] Problems = [L.N(NotResponding), L.N(Missing), L.N(NoLoader), L.N(NotStarted), L.N(Different)];
+
+    /// <summary>A problem of <see cref="EnsureRunning"/> in the active language, for the screen; any other text as it is.</summary>
+    public static string Shown(string problem)
+    {
+        foreach (string text in Problems)
+        {
+            int at = text.IndexOf("{0}", StringComparison.Ordinal);
+            if (at < 0 && problem == text) return L.T(text);
+            if (at >= 0 && problem.StartsWith(text[..at], StringComparison.Ordinal) && problem.EndsWith(text[(at + 3)..], StringComparison.Ordinal))
+                return L.F(text, problem[at..^(text.Length - at - 3)]);
+        }
+        return problem;
     }
 
     /// <summary>
@@ -86,9 +115,9 @@ public static class ThemeHelperClient
 
     private static string? CheckTag(string reply) =>
         reply.StartsWith($"OK PONG {Port} v", StringComparison.Ordinal)
-        && int.TryParse(reply.AsSpan(reply.LastIndexOf('v') + 1), out int tag) && tag is >= OldestTag and <= ExpectedTag
+        && int.TryParse(reply.AsSpan(reply.LastIndexOf('v') + 1), out int tag) && (_runningTag = tag) is >= OldestTag and <= ExpectedTag
             ? null
-            : $"{DifferentHelperPrefix} ({reply}). Please restart the console.";
+            : string.Format(Different, reply);
 
     /// <summary>Brings the network up once (a plain socket needs it before the first connect).</summary>
     public static void EnsureNetwork()
@@ -369,7 +398,7 @@ public static class ThemeHelperClient
         if (!reply.StartsWith(prefix, StringComparison.Ordinal) || split < 0
             || !int.TryParse(reply.AsSpan(prefix.Length, split - prefix.Length), out int restarts)
             || !int.TryParse(reply.AsSpan(split + restoredField.Length), out int restored))
-            throw new InvalidOperationException("restarting the home screen failed: " + (reply.Length == 0 ? "no answer" : reply));
+            throw new InvalidOperationException(L.F("restarting the home screen failed: {0}", reply.Length == 0 ? L.T("no answer") : reply));
         return (restarts, restored);
     }
 
@@ -456,7 +485,7 @@ public sealed class SpareSystem : ISpareSystem
         string reply = ThemeHelperClient.SpareMount();
         if (reply == "SPARE rc=0") return SpareState.Read;
         if (reply == "ERR unknown") { _open = false; return SpareState.RestartNeeded; }
-        problem = "it could not be opened (" + (reply.Length == 0 ? "no answer" : reply) + ")";
+        problem = L.F("it could not be opened ({0})", reply.Length == 0 ? L.T("no answer") : reply);
         return SpareState.Unavailable;
     }
 
@@ -534,6 +563,8 @@ public sealed class HelperDeviceFiles : IDeviceFiles
     public long FreeBytes(string path) => IsThemeRoot(path) ? ThemeHelperClient.Free(path) : -1;
 
     public bool CanPatch => true;
+
+    public bool WritesTitleIcons => ThemeHelperClient.WritesTitleIcons;
 
     public void PatchFile(string path, long offset, ReadOnlySpan<byte> data)
     {

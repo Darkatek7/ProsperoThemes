@@ -10,8 +10,8 @@ public sealed partial class ThemeRenderer
 {
     // The screen shows Apply and Preview as buttons, so the footer only adds removing and the way out. The theme that
     // ships with the app cannot be removed.
-    private static readonly HintItem[] DetailHintItems = [new(PadButton.Triangle, "Remove"), new(PadButton.Circle, "Back")];
-    private static readonly HintItem[] BundledDetailHintItems = [new(PadButton.Circle, "Back")];
+    private static readonly HintItem[] DetailHintItems = [new(PadButton.Triangle, L.N("Remove")), new(PadButton.Circle, L.N("Back"))];
+    private static readonly HintItem[] BundledDetailHintItems = [new(PadButton.Circle, L.N("Back"))];
 
     /// <summary>The footer hints of the theme detail.</summary>
     private HintItem[] DetailHints(ThemeBrowser browser) => _selected is { Bundled: false } ? DetailHintItems : BundledDetailHintItems;
@@ -94,8 +94,8 @@ public sealed partial class ThemeRenderer
         t.Name = _screenHeading.Wrap(entry.Manifest.Name, DetailTextW, 2);
         t.Clean = entry.Report.Issues.Count == 0;
         string author = entry.Manifest.Author, version = entry.Manifest.Version;
-        t.Meta = author.Length > 0 && version.Length > 0 ? $"{author}  ·  Version {version}"
-            : version.Length > 0 ? "Version " + version : author;
+        t.Meta = author.Length > 0 && version.Length > 0 ? author + "  ·  " + L.F("Version {0}", version)
+            : version.Length > 0 ? L.F("Version {0}", version) : author;
 
         // The list: the groups, then the files that belong to none of them.
         int groups = summary.Groups.Count, rows = groups + (summary.Originals ? 1 : 0) + (summary.Other > 0 ? 1 : 0);
@@ -110,12 +110,12 @@ public sealed partial class ThemeRenderer
         }
         if (summary.Originals)
         {
-            labels[groups] = "System icons and sounds";
-            counts[groups] = "All";
+            labels[groups] = L.T("System icons and sounds");
+            counts[groups] = L.T("All");
         }
         if (summary.Other > 0)
         {
-            labels[rows - 1] = summary.Other == 1 ? "Other file" : "Other files";
+            labels[rows - 1] = summary.Other == 1 ? L.T("Other file") : L.T("Other files");
             (counts[rows - 1], lacking[rows - 1]) = FitCount(summary.Other, missing?.Other ?? 0);
         }
         t.RowLabels = labels;
@@ -123,9 +123,9 @@ public sealed partial class ThemeRenderer
         t.RowShort = lacking;
 
         // The pack check, then what this console has of it once that is known.
-        string check = t.Clean ? "Pack checked" : "Pack checked · has warnings";
+        string check = t.Clean ? L.T("Pack checked") : L.T("Pack checked · has warnings");
         int gone = fit?.Missing.Count ?? 0;
-        t.Check = fit is null ? check : gone == 0 ? check + " · all files on this console" : $"{check} · {Plural(gone, "file")} not on this console";
+        t.Check = fit is null ? check : gone == 0 ? check + " · " + L.T("all files on this console") : check + " · " + L.P(gone, "{0} file not on this console", "{0} files not on this console");
         t.CheckWarn = !t.Clean || gone > 0;
         t.Nothing = rows == 0;
 
@@ -141,7 +141,7 @@ public sealed partial class ThemeRenderer
             if (lines > Math.Min(available, DetailDescriptionMin)) { lines--; continue; }
             // Still too many: the rows that fit above the "+N more" line, at least one.
             t.Rows = Math.Clamp((room - DetailMoreBlock) / DetailRowStep, 1, rows - 1);   // rows >= 2 here
-            t.More = $"+{rows - t.Rows} more";
+            t.More = L.F("{0} more", "+" + (rows - t.Rows));
             break;
         }
         return _detail = t;
@@ -151,7 +151,7 @@ public sealed partial class ThemeRenderer
     // row without a number).
     private static (string Text, bool Short) FitCount(int count, int missing) =>
         missing <= 0 ? (count > 1 ? count.ToString() : "", false)
-        : count > 1 ? ($"{count - missing} of {count}", true) : ("Missing", true);
+        : count > 1 ? (L.F("{0} of {1}", count - missing, count), true) : (L.T("Missing"), true);
 
     // Wraps the description to the given number of lines and stacks the blocks of the panel from the top.
     private void PlaceDetail(DetailText t, string description, int lines)
@@ -181,7 +181,7 @@ public sealed partial class ThemeRenderer
 
         (_libraryImages.TryGet(entry.Path, DetailCoverW, DetailCoverH, Theme.RadiusCard)
             ?? _libraryImages.Add(entry.Path, Cover(entry), DetailCoverW, DetailCoverH, Theme.RadiusCard)).Draw(s, Theme.SafeX, Theme.ContentTop);
-        if (IsApplied(entry)) Badge(s, "Applied", Theme.SafeX + 16, Theme.ContentTop + 16, Theme.Success);
+        if (IsApplied(entry)) Badge(s, L.T("Applied"), Theme.SafeX + 16, Theme.ContentTop + 16, Theme.Success);
 
         // The glass panel is a big translucent fill, the costliest thing on this screen, and it never changes while the
         // pack is open. At rest it is copied from a picture made once (the first frame of the pack, which is already the
@@ -192,10 +192,10 @@ public sealed partial class ThemeRenderer
 
         // The buttons are live (Apply reads "Please wait…" and is dimmed while a job runs), so they are drawn every frame.
         // Preview stays where it is when the label of Apply changes: it sits after the wider of the two.
-        string label = Busy ? "Please wait…" : "Apply theme";
-        if (_detailApplyLabelWidth == 0) _detailApplyLabelWidth = Math.Max(_label.MeasureText("Apply theme"), _label.MeasureText("Please wait…"));
-        int apply = PillButton(s, DetailTextX, DetailPillsY + enter, label, !Busy);
-        GlassPill(s, DetailTextX + apply + (_detailApplyLabelWidth - _label.MeasureText(label)) + DetailPillGap, DetailPillsY + enter, "Preview", PadButton.Square);
+        string label = Working ? L.T("Please wait…") : L.T("Apply theme");
+        if (_detailApplyLabelWidth == 0) _detailApplyLabelWidth = Math.Max(_label.MeasureText(L.T("Apply theme")), _label.MeasureText(L.T("Please wait…")));
+        int apply = PillButton(s, DetailTextX, DetailPillsY + enter, label, !Working);
+        GlassPill(s, DetailTextX + apply + (_detailApplyLabelWidth - _label.MeasureText(label)) + DetailPillGap, DetailPillsY + enter, L.T("Preview"), PadButton.Square);
     }
 
     /// <summary>
@@ -220,7 +220,7 @@ public sealed partial class ThemeRenderer
     {
         int x = DetailTextX + dx, right = DetailTextRight + dx;
         Paint.Panel(s, DetailPanelX + dx, DetailPanelY + dy, DetailPanelW, DetailPanelH);
-        DrawLeft(_small, s, "THEME DETAILS", x, t.EyebrowTop + dy, Accent);
+        DrawLeft(_small, s, L.T("THEME DETAILS"), x, t.EyebrowTop + dy, Accent);
         for (int i = 0; i < t.Name.Count; i++)
             DrawLeft(_screenHeading, s, t.Name[i], x, t.NameTop + i * _screenHeading.LineHeight + dy, White);
         if (t.Meta.Length > 0) ClipLeft(_small, s, t.Meta, x, t.MetaTop + dy, Muted, DetailTextW);
@@ -228,8 +228,8 @@ public sealed partial class ThemeRenderer
             DrawLeft(_body, s, t.Description[i], x, t.DescriptionTop + i * _body.LineHeight + dy, Muted);
 
         Paint.FillRect(s, x, t.RuleY + dy, DetailTextW, 1, Theme.Hairline);
-        DrawLeft(_label, s, "What it changes", x, t.LabelTop + dy, White);
-        if (t.Nothing) DrawLeft(_body, s, "Nothing listed.", x, t.RowsTop + DetailRowInset + dy, Muted);
+        DrawLeft(_label, s, L.T("What it changes"), x, t.LabelTop + dy, White);
+        if (t.Nothing) DrawLeft(_body, s, L.T("Nothing listed."), x, t.RowsTop + DetailRowInset + dy, Muted);
         for (int i = 0; i < t.Rows; i++)
         {
             int top = t.RowsTop + i * DetailRowStep + dy;

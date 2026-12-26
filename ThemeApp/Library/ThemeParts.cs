@@ -6,7 +6,7 @@ namespace ProsperoThemes.App.Library;
 
 /// <summary>
 /// The parts of a theme a user can apply on their own: the home background (with the system tiles that take it), the
-/// app backgrounds, the system icons, the tile icons, the sounds, and everything else.
+/// app backgrounds, the system icons, the tile icons (of the system tiles and of single games), the sounds, and everything else.
 /// </summary>
 [Flags]
 public enum ThemePart
@@ -40,7 +40,7 @@ public static class ThemeParts
         if (target.Layer == ThemePack.VagLayer || target.Layer == "sound" || path.EndsWith(".at9", StringComparison.OrdinalIgnoreCase))
             return ThemePart.Sounds;
         if (target.Layer == ThemePack.SvgLayer) return ThemePart.Icons;
-        if (path.StartsWith(AssetRoots.Rnps + "/", StringComparison.Ordinal)) return ThemePart.Tiles;
+        if (path.StartsWith(AssetRoots.Rnps + "/", StringComparison.Ordinal) || AssetRoots.IsTitleIcon(path)) return ThemePart.Tiles;
         if (path == AssetRoots.HubBackground || target.Layer == "background") return ThemePart.Background;
         return ThemePart.Other;
     }
@@ -56,7 +56,7 @@ public static class ThemeParts
     {
         if (logical.EndsWith(".rco", StringComparison.OrdinalIgnoreCase)) return ThemePart.Icons | ThemePart.Sounds;
         if (logical.EndsWith(".at9", StringComparison.OrdinalIgnoreCase)) return ThemePart.Sounds;
-        if (logical.StartsWith(AssetRoots.Rnps + "/", StringComparison.Ordinal)) return ThemePart.Tiles;
+        if (logical.StartsWith(AssetRoots.Rnps + "/", StringComparison.Ordinal) || AssetRoots.IsTitleIcon(logical)) return ThemePart.Tiles;
         if (AssetRoots.IsTitleBackground(logical)) return ThemePart.AppBackgrounds;
         if (logical.StartsWith(AssetRoots.VshAsset + "/", StringComparison.Ordinal)
             && (logical.EndsWith(".dds.zst", StringComparison.Ordinal) || logical.EndsWith(".dds", StringComparison.Ordinal)))
@@ -81,14 +81,14 @@ public static class ThemeParts
         return list;
     }
 
-    /// <summary>How the apply question names a part.</summary>
+    /// <summary>How the apply question names a part, in English (a saved look keeps it so); it is translated where it is shown.</summary>
     public static string Label(ThemePart part) => part switch
     {
-        ThemePart.Background => "Background",
-        ThemePart.AppBackgrounds => "App backgrounds",
-        ThemePart.Icons => "System icons",
-        ThemePart.Tiles => "Tile icons",
-        ThemePart.Sounds => "Music and sounds",
-        _ => "Other files",
+        ThemePart.Background => L.N("Background"),
+        ThemePart.AppBackgrounds => L.N("App backgrounds"),
+        ThemePart.Icons => L.N("System icons"),
+        ThemePart.Tiles => L.N("Tile icons"),
+        ThemePart.Sounds => L.N("Music and sounds"),
+        _ => L.N("Other files"),
     };
 }

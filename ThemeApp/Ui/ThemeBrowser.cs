@@ -36,7 +36,7 @@ public enum ThemeView { Library, Detail, Preview, Community, Import, System, Sto
 /// AvatarApply, AvatarReset and AvatarRemove: the answers of the avatar questions, for the card at <see cref="ThemeBrowser.AvatarIndex"/>
 /// of the Library's avatar row (AvatarReset is the Console picture card).
 /// </summary>
-public enum ThemeAction { None, ImportUsb, Reload, Apply, RestoreOriginals, CommunityRefresh, CommunityDownload, CommunityDownloadApply, CommunityPreview, CommunityLike, SaveStoreUrl, FirmwareReport, ToggleBackgroundScope, ToggleEarlierThemes, ToggleSounds, RemoveTheme, PreviewMusic, ToggleLibrarySort, Reapply, ReapplyLater, SaveLook, RestartShell, ChangeSoundVolume, ChangeMusicVolume, AskSoundVolume, ApplySoundVolume, ToggleAiThemes, ReportLater, UpdateApp, CheckAppUpdate, AvatarApply, AvatarReset, AvatarRemove, AvatarStoreRefresh, AvatarDownload, AvatarDownloadSet, AvatarLike, LibraryFilter, Busy }
+public enum ThemeAction { None, ImportUsb, Reload, Apply, RestoreOriginals, CommunityRefresh, CommunityDownload, CommunityDownloadApply, CommunityPreview, CommunityLike, SaveStoreUrl, FirmwareReport, ToggleBackgroundScope, ToggleEarlierThemes, ToggleSounds, RemoveTheme, PreviewMusic, ToggleLibrarySort, Reapply, ReapplyLater, SaveLook, RestartShell, ChangeSoundVolume, ChangeMusicVolume, AskSoundVolume, ApplySoundVolume, ToggleAiThemes, ChangeLanguage, ReportLater, UpdateApp, CheckAppUpdate, AvatarApply, AvatarReset, AvatarRemove, AvatarStoreRefresh, AvatarDownload, AvatarDownloadSet, AvatarLike, LibraryFilter, Busy }
 
 /// <summary>The two scenes of the preview: the home screen with its row of tiles, and the control centre's row of buttons.</summary>
 public enum PreviewScene { Home, ControlCentre }
@@ -66,37 +66,39 @@ public enum PreviewScene { Home, ControlCentre }
 public enum DialogKind { None, Apply, ApplyScope, Restore, Remove, ApplyParts, RestoreParts, Reapply, FirmwareReport, RestartShell, SoundVolume, ReportAsk, CommunityDownload, AppUpdate, RestartShellBlocked, AvatarApply, AvatarReset, AvatarRemove, AvatarDownload, NoOriginal, News }
 
 /// <summary>The focusable rows of the System screen, top to bottom.</summary>
-public enum SystemRow { Backgrounds, EarlierThemes, Sounds, SoundVolume, MusicVolume, AiThemes, StoreAddress, FirmwareReport, AppUpdate, Restore }
+public enum SystemRow { Backgrounds, EarlierThemes, Sounds, SoundVolume, MusicVolume, AiThemes, StoreAddress, Language, FirmwareReport, AppUpdate, Restore }
 
 public sealed class ThemeBrowser
 {
-    private static readonly string[] ApplyOptions = ["Apply theme", "Cancel"];
-    private static readonly string[] ScopeOptions = ["Apps without their own image", "All apps", "Cancel"];
-    private static readonly string[] RestoreOptions = ["Restore defaults", "Cancel"];
-    private static readonly string[] RemoveOptions = ["Remove from library", "Cancel"];
-    private static readonly string[] ReapplyOptions = ["Apply again", "Not now"];
-    private static readonly string[] ReportOptions = ["Save", "Save and send", "Cancel"];
-    private static readonly string[] RestartShellOptions = ["Show now", "Later"];
-    private static readonly string[] RestartShellBlockedOptions = ["Later"];
-    private static readonly string[] SoundVolumeOptions = ["Apply again", "Cancel"];
-    private static readonly string[] ReportAskOptions = ["Send report", "Not now"];
-    private static readonly string[] DownloadOptions = ["Download", "Download and apply", "Cancel"];
-    private static readonly string[] UpdateOptions = ["Update", "Update and apply", "Cancel"];
-    private static readonly string[] AppUpdateOptions = ["Update now", "Cancel"];
-    private static readonly string[] AvatarApplyOptions = ["Set as profile picture", "Cancel"];
-    private static readonly string[] AvatarResetOptions = ["Use console picture", "Cancel"];
-    private static readonly string[] AvatarRemoveOptions = ["Remove avatar", "Cancel"];
-    private static readonly string[] AvatarDownloadOptions = ["Download", "Download and set", "Cancel"];
-    private static readonly string[] NoOriginalOptions = ["OK"];
+    private static readonly string[] ApplyOptions = [L.N("Apply theme"), L.N("Cancel")];
+    private static readonly string[] ScopeOptions = [L.N("Apps without their own image"), L.N("All apps"), L.N("Cancel")];
+    private static readonly string[] RestoreOptions = [L.N("Restore defaults"), L.N("Cancel")];
+    private static readonly string[] RemoveOptions = [L.N("Remove from library"), L.N("Cancel")];
+    private static readonly string[] ReapplyOptions = [L.N("Apply again"), L.N("Not now")];
+    private static readonly string[] ReportOptions = [L.N("Save"), L.N("Save and send"), L.N("Cancel")];
+    private static readonly string[] RestartShellOptions = [L.N("Show now"), L.N("Later")];
+    private static readonly string[] RestartShellBlockedOptions = [L.N("Later")];
+    private static readonly string[] SoundVolumeOptions = [L.N("Apply again"), L.N("Cancel")];
+    private static readonly string[] ReportAskOptions = [L.N("Send report"), L.N("Not now")];
+    private static readonly string[] DownloadOptions = [L.N("Download"), L.N("Download and apply"), L.N("Cancel")];
+    private static readonly string[] UpdateOptions = [L.N("Update"), L.N("Update and apply"), L.N("Cancel")];
+    private static readonly string[] AppUpdateOptions = [L.N("Update now"), L.N("Cancel")];
+    private static readonly string[] AvatarApplyOptions = [L.N("Set as profile picture"), L.N("Cancel")];
+    private static readonly string[] AvatarResetOptions = [L.N("Use console picture"), L.N("Cancel")];
+    private static readonly string[] AvatarRemoveOptions = [L.N("Remove avatar"), L.N("Cancel")];
+    private static readonly string[] AvatarDownloadOptions = [L.N("Download"), L.N("Download and set"), L.N("Cancel")];
+    private static readonly string[] NoOriginalOptions = [L.N("OK")];
 
     /// <summary>Number of focusable rows on the System screen.</summary>
-    public const int SystemRowCount = 10;
+    public const int SystemRowCount = 11;
 
     /// <summary>
     /// The step Left (-1) or Right (+1) on the Sound volume or Music volume row asked for, with
     /// <see cref="ThemeAction.ChangeSoundVolume"/> or <see cref="ThemeAction.ChangeMusicVolume"/>.
     /// </summary>
     public int SoundVolumeStep { get; private set; }
+    /// <summary>The direction (-1 or +1) the last <see cref="ThemeAction.ChangeLanguage"/> asked for.</summary>
+    public int LanguageStep { get; private set; }
 
     public ThemeView View { get; private set; }
     public int Selected { get; private set; } = -1;
@@ -605,7 +607,7 @@ public sealed class ThemeBrowser
         else if (list.Count > 1 || !sounds && (parts & ThemePart.Sounds) != 0)
         {
             _dialogParts = list;
-            _partsOptions = [.. list.ConvertAll(ThemeParts.Label), "Apply theme", "Cancel"];
+            _partsOptions = [.. list.ConvertAll(ThemeParts.Label), L.N("Apply theme"), L.N("Cancel")];
             ApplyParts = sounds ? parts : parts & ~ThemePart.Sounds;
             _scopeAfterParts = asksScope;
             _scopeDefault = allAppsScope ? 1 : 0;
@@ -887,6 +889,13 @@ public sealed class ThemeBrowser
             _action = (SystemRow)SystemSelected == SystemRow.MusicVolume ? ThemeAction.ChangeMusicVolume : ThemeAction.ChangeSoundVolume;
             return;
         }
+        // So is the language, which changes at once; X goes on to the next one.
+        if ((SystemRow)SystemSelected == SystemRow.Language && (input.Left || input.Right || input.Confirm))
+        {
+            LanguageStep = input.Left ? -1 : 1;
+            _action = ThemeAction.ChangeLanguage;
+            return;
+        }
         if (!input.Confirm) return;
         switch ((SystemRow)SystemSelected)
         {
@@ -929,7 +938,7 @@ public sealed class ThemeBrowser
                 {
                     // Every part starts ticked (that is the full restore); the focus starts on Cancel.
                     _dialogParts = list;
-                    _partsOptions = [.. list.ConvertAll(ThemeParts.Label), "Restore defaults", "Cancel"];
+                    _partsOptions = [.. list.ConvertAll(ThemeParts.Label), L.N("Restore defaults"), L.N("Cancel")];
                     RestoreParts = _restorable;
                     OpenDialog(DialogKind.RestoreParts, list.Count + 1);
                 }

@@ -68,14 +68,14 @@ public sealed class PreviewModel
     [
         ("NPXS40047", "PlayStation Store", "rnps/NPXS40047/appdb/default/icon0.png", PreviewTab.Games, 4),
         ("NPXS40037", "PlayStation Plus", "rnps/NPXS40037/appdb/default/icon0.png", PreviewTab.Games, 2),
-        ("NPXS40071", "Game Library", "rnps/NPXS40071/appdb/default/icon0.png", PreviewTab.Games, 1),
-        ("NPXS40139", "App Library", "rnps/NPXS40071/appdb/NPXS40139/icon0.png", PreviewTab.Games, 4),
-        ("NPXS40063", "Welcome", "rnps/NPXS40063/appdb/default/icon0.png", PreviewTab.Games, 0),
-        ("NPXS40053", "Discover", "rnps/NPXS40016/appdb/NPXS40053/icon0.png", PreviewTab.Media, 2),
-        ("NPXS40054", "Music Home", "rnps/NPXS40016/appdb/NPXS40054/icon0.png", PreviewTab.Media, 5),
-        ("NPXS40056", "All Apps", "rnps/NPXS40016/appdb/NPXS40056/icon0.png", PreviewTab.Media, 4),
-        ("NPXS40305", "Live TV on PS5", "rnps/NPXS40016/appdb/NPXS40305/icon0.png", PreviewTab.Media, 3),
-        ("NPXS40075", "Media Gallery", "rnps/NPXS40075/appdb/default/icon0.png", PreviewTab.Media, 1),
+        ("NPXS40071", L.N("Game Library"), "rnps/NPXS40071/appdb/default/icon0.png", PreviewTab.Games, 1),
+        ("NPXS40139", L.N("App Library"), "rnps/NPXS40071/appdb/NPXS40139/icon0.png", PreviewTab.Games, 4),
+        ("NPXS40063", L.N("Welcome"), "rnps/NPXS40063/appdb/default/icon0.png", PreviewTab.Games, 0),
+        ("NPXS40053", L.N("Discover"), "rnps/NPXS40016/appdb/NPXS40053/icon0.png", PreviewTab.Media, 2),
+        ("NPXS40054", L.N("Music Home"), "rnps/NPXS40016/appdb/NPXS40054/icon0.png", PreviewTab.Media, 5),
+        ("NPXS40056", L.N("All Apps"), "rnps/NPXS40016/appdb/NPXS40056/icon0.png", PreviewTab.Media, 4),
+        ("NPXS40305", L.N("Live TV on PS5"), "rnps/NPXS40016/appdb/NPXS40305/icon0.png", PreviewTab.Media, 3),
+        ("NPXS40075", L.N("Media Gallery"), "rnps/NPXS40075/appdb/default/icon0.png", PreviewTab.Media, 1),
     ];
 
     // The target paths of the system tiles' own home backgrounds, as an array to search.
@@ -90,12 +90,12 @@ public sealed class PreviewModel
     // Neutral apps for the rest of the row: name, symbol (see ThemeRenderer's drawn symbols), hue in degrees.
     private static readonly (string Name, PreviewTab Tab, int Symbol, int Hue)[] Demos =
     [
-        ("Demo game", PreviewTab.Games, 1, 215),
-        ("Demo racing game", PreviewTab.Games, 4, 12),
-        ("Demo adventure", PreviewTab.Games, 1, 150),
+        (L.N("Demo game"), PreviewTab.Games, 1, 215),
+        (L.N("Demo racing game"), PreviewTab.Games, 4, 12),
+        (L.N("Demo adventure"), PreviewTab.Games, 1, 150),
         ("Prospero Themes", PreviewTab.Media, 0, 205),
-        ("Demo video app", PreviewTab.Media, 3, 280),
-        ("Demo music app", PreviewTab.Media, 5, 335),
+        (L.N("Demo video app"), PreviewTab.Media, 3, 280),
+        (L.N("Demo music app"), PreviewTab.Media, 5, 335),
     ];
 
     /// <summary>
@@ -106,18 +106,18 @@ public sealed class PreviewModel
     /// </summary>
     public static readonly IReadOnlyList<(string Slot, string Name)> ControlSlots =
     [
-        ("iconid_home", "Home"),
-        ("iconid_switcher", "Switcher"),
-        ("iconid_notification", "Notifications"),
-        ("iconid_game_base", "Game Base"),
-        ("iconid_music", "Music"),
-        ("iconid_download", "Downloads"),
-        ("iconid_share_screen", "Share Screen"),
-        ("iconid_sound_speaking", "Sound"),
-        ("iconid_mic", "Mic"),
-        ("iconid_game_controller_1", "Accessories"),
-        ("iconid_ps_user", "Profile"),
-        ("iconid_power", "Power"),
+        ("iconid_home", L.N("Home")),
+        ("iconid_switcher", L.N("Switcher")),
+        ("iconid_notification", L.N("Notifications")),
+        ("iconid_game_base", L.N("Game Base")),
+        ("iconid_music", L.N("Music")),
+        ("iconid_download", L.N("Downloads")),
+        ("iconid_share_screen", L.N("Share Screen")),
+        ("iconid_sound_speaking", L.N("Sound")),
+        ("iconid_mic", L.N("Mic")),
+        ("iconid_game_controller_1", L.N("Accessories")),
+        ("iconid_ps_user", L.N("Profile")),
+        ("iconid_power", L.N("Power")),
     ];
 
     /// <summary>The clip names of the UI sounds the preview plays (<c>UI_SOUNDS</c> in web/shared/src/sound.ts).</summary>
@@ -231,8 +231,10 @@ public sealed class PreviewModel
         // The icon each system tile gets from the pack, by its target path; a target of an unknown tile comes after.
         var icons = new Dictionary<string, string>(StringComparer.Ordinal);
         var unknown = new List<(string Id, PreviewTab Tab, string Path)>();
+        var gameIcons = new Dictionary<string, string>(StringComparer.Ordinal);   // by title id
         foreach (ThemePackTarget target in manifest.Targets)
         {
+            if (AssetRoots.IsAppIcon(target.Path, out string titleId)) gameIcons[titleId] = target.File;
             if (!target.Path.StartsWith(AssetRoots.Rnps + "/", StringComparison.Ordinal) || !target.File.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
                 continue;
             icons[target.Path] = target.File;
@@ -303,9 +305,10 @@ public sealed class PreviewModel
             if (own is not null) pictures[AppKey(id)] = own;
         }
 
-        // Apps the pack gives a background of their own: the ones with a picture first, then those with only the DDS target.
+        // Apps the pack gives an icon or a background of their own: the ones with a picture first, then those with only the DDS target.
         var apps = new List<string>();
-        foreach (string tid in previews.Apps.Keys) if (!knownIds.Contains(tid)) apps.Add(tid);
+        foreach (string tid in gameIcons.Keys) if (!knownIds.Contains(tid)) apps.Add(tid);
+        foreach (string tid in previews.Apps.Keys) if (!knownIds.Contains(tid) && !apps.Contains(tid)) apps.Add(tid);
         foreach (ThemePackTarget target in manifest.Targets)
             if (AppBackgroundOf(target.Path) is { } tid && !knownIds.Contains(tid) && !apps.Contains(tid)) apps.Add(tid);
         for (int i = 0; i < Math.Min(apps.Count, MaxAppTiles); i++)
@@ -314,6 +317,7 @@ public sealed class PreviewModel
             previews.Apps.TryGetValue(tid, out string? own);
             games.Add(new PreviewTile(tid, tid, PreviewTab.Games, PreviewTileKind.App)
             {
+                IconFile = gameIcons.GetValueOrDefault(tid),
                 PictureFile = own,
                 Symbol = 1,
                 Hue = 215,

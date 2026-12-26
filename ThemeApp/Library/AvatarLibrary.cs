@@ -83,12 +83,12 @@ public static class AvatarLibrary
         if (files.Exists(destination))
         {
             if (files.Length(destination) == bytes.Length && files.Hash(destination) == digest) return false;
-            throw new ThemePackException("Existing copy is damaged; import skipped.");
+            throw new ThemePackException(L.T("Existing copy is damaged; import skipped."));
         }
         string temporary = destination + ".tmp";
         files.WriteAllBytes(temporary, bytes);
         if (files.Length(temporary) != bytes.Length || files.Hash(temporary) != digest)
-            throw new ThemePackException("The copy failed the integrity check.");
+            throw new ThemePackException(L.T("The copy failed the integrity check."));
         files.Move(temporary, destination);
         return true;
     }
@@ -150,7 +150,7 @@ public static class AvatarLibrary
     public static void Remove(IDeviceFiles files, string path)
     {
         string file = path[(path.LastIndexOf('/') + 1)..];
-        if (path != Root + "/" + file || !IsPack(file)) throw new InvalidOperationException("Only avatars in " + Root + " can be removed.");
+        if (path != Root + "/" + file || !IsPack(file)) throw new InvalidOperationException(L.F("Only avatars in {0} can be removed.", Root));
         files.CreateDirectoryRecursive(Attic);
         string stem = file[..^AvatarPack.Extension.Length];
         string target = Attic + "/" + file;
