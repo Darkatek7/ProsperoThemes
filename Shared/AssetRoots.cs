@@ -92,6 +92,29 @@ public static class AssetRoots
         (logical.StartsWith(UserApp + "/", StringComparison.Ordinal) || logical.StartsWith(AppMeta + "/", StringComparison.Ordinal))
         && logical.EndsWith("/pic0.dds", StringComparison.Ordinal);
 
+    /// <summary>
+    /// Whether a logical path is a title's own tile icon as the console keeps it: <c>userapp/&lt;TID&gt;/sce_sys/icon0.png</c> or
+    /// <c>appmeta/&lt;TID&gt;/icon0.png</c>.
+    /// </summary>
+    public static bool IsTitleIcon(string logical) =>
+        (logical.StartsWith(UserApp + "/", StringComparison.Ordinal) || logical.StartsWith(AppMeta + "/", StringComparison.Ordinal))
+        && logical.EndsWith("/icon0.png", StringComparison.Ordinal);
+
+    /// <summary>
+    /// The target "this one title's tile icon": <c>appmeta/&lt;TID&gt;/icon0.png</c>. A real path, so apps from before 01.000.048 take
+    /// the pack too, but the home screen reads <c>/user/app/&lt;TID&gt;/sce_sys/icon0.png</c> for a title that has it (everything
+    /// ShadowMount mounts): the applier writes the one the title shows.
+    /// </summary>
+    public static bool IsAppIcon(string path, out string titleId)
+    {
+        titleId = string.Empty;
+        if (!path.StartsWith(AppMeta + "/", StringComparison.Ordinal) || !path.EndsWith("/icon0.png", StringComparison.Ordinal)) return false;
+        string tid = path[(AppMeta.Length + 1)..^"/icon0.png".Length];
+        if (!IsTitleId(tid)) return false;
+        titleId = tid;
+        return true;
+    }
+
     /// <summary>The home background of every title without its own image, and the theme's main background.</summary>
     public const string HubBackground = VshAsset + "/bg_hub_default.dds.zst";
 

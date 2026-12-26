@@ -576,5 +576,13 @@
   "category:abstract": "Abstrait",
   "category:seasonal": "Saisonnier",
   "AI": "IA",
-  "{0} and {1}": "{0} et {1}"
+  "{0} and {1}": "{0} et {1}",
+  "Game icon": "Icône de jeu",
+  "Game icons": "Icônes de jeux",
+  "{0} game icon": "{0} icône de jeu",
+  "{0} game icons": "{0} icônes de jeux",
+  "nothing in this theme fits this console: {0}": "rien dans ce thème ne convient à cette console : {0}",
+  "{0} game icon(s): not installed on this console": "{0} icône(s) de jeu : non installé(s) sur cette console",
+  "{0} game icon(s): restart the console once, then apply the theme again": "{0} icône(s) de jeu : redémarrez la console une fois, puis réappliquez le thème",
+  "another firmware": "un autre firmware"
 }

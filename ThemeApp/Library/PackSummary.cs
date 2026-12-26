@@ -13,7 +13,7 @@ namespace ProsperoThemes.App.Library;
 /// The counting rules are the store's (<c>summarize</c> in web/server/src/pack-info.ts): the home background is
 /// <c>vsh_asset/bg_hub_default.dds.zst</c>, the all-apps background is <c>allapps/pic0.dds</c>, per-app backgrounds
 /// match <c>apps/&lt;TID&gt;/pic0.dds</c>, system icons are the targets of the <c>svg</c> layer and tile icons the
-/// targets under <c>rnps/</c>. Sounds count the targets of the sound and vag layers (the store lists the music apart and
+/// targets under <c>rnps/</c>; the tile icons of single games are <c>appmeta/&lt;TID&gt;/icon0.png</c>. Sounds count the targets of the sound and vag layers (the store lists the music apart and
 /// a card adds it back), video those of its layer, which the store does not list, so a store card never shows it.
 /// Every target counts in each group it matches; a target that matches none is <see cref="Other"/>.
 /// </remarks>
@@ -24,7 +24,7 @@ namespace ProsperoThemes.App.Library;
 public sealed record PackFit(IReadOnlyList<ThemePackTarget> Missing);
 
 /// <summary>The groups of <see cref="PackSummary.Groups"/>, in display order.</summary>
-public enum PackGroup { Background, AppBackground, AppImages, Icons, Tiles, Sounds, Video }
+public enum PackGroup { Background, AppBackground, AppImages, Icons, Tiles, GameIcons, Sounds, Video }
 
 public sealed class PackSummary
 {
@@ -40,6 +40,8 @@ public sealed class PackSummary
     public int PerApp { get; }
     public int Icons { get; }
     public int Tiles { get; }
+    /// <summary>Tile icons of single games and apps (<see cref="AssetRoots.IsAppIcon"/>).</summary>
+    public int GameIcons { get; }
     public int Sounds { get; }
     public int Video { get; }
     /// <summary>Targets that belong to none of the groups (glyphs, other backgrounds, plain icons, ...).</summary>
@@ -49,7 +51,7 @@ public sealed class PackSummary
 
     /// <summary>
     /// The groups with something in them, in display order: home background, app background, app images, icons,
-    /// tile icons, sounds, video. A group that is a yes or no (the two backgrounds) has a count of 1. The label is
+    /// tile icons, game icons, sounds, video. A group that is a yes or no (the two backgrounds) has a count of 1. The label is
     /// singular for a count of 1 and has no number in it ("Icons", with the count next to it).
     /// </summary>
     public IReadOnlyList<(string Label, int Count)> Groups { get; }
@@ -65,6 +67,7 @@ public sealed class PackSummary
         PackGroup.AppImages => PerApp,
         PackGroup.Icons => Icons,
         PackGroup.Tiles => Tiles,
+        PackGroup.GameIcons => GameIcons,
         PackGroup.Sounds => Sounds,
         _ => Video,
     };
@@ -72,9 +75,11 @@ public sealed class PackSummary
     /// <summary>The groups in one line: "Background · App background · 16 icons · 9 tile icons".</summary>
     public string Text { get; }
 
-    private PackSummary(bool homeBackground, bool allApps, int perApp, int icons, int tiles, int sounds, int video, int other, bool originals = false)
+    private PackSummary(bool homeBackground, bool allApps, int perApp, int icons, int tiles, int sounds, int video, int other, bool originals = false,
+        int gameIcons = 0)
     {
         Originals = originals;
+        GameIcons = Math.Max(0, gameIcons);
         HomeBackground = homeBackground;
         AllApps = allApps;
         PerApp = Math.Max(0, perApp);
@@ -84,12 +89,13 @@ public sealed class PackSummary
         Video = Math.Max(0, video);
         Other = Math.Max(0, other);
 
-        var items = new List<Item>(7);
+        var items = new List<Item>(8);
         if (HomeBackground) items.Add(new Item(PackGroup.Background, L.T("Background"), "", 1));
         if (AllApps) items.Add(new Item(PackGroup.AppBackground, L.T("App background"), "", 1));
         if (PerApp > 0) items.Add(new Item(PackGroup.AppImages, PerApp == 1 ? L.T("App image") : L.T("App images"), L.P(PerApp, "{0} app image", "{0} app images"), PerApp));
         if (Icons > 0) items.Add(new Item(PackGroup.Icons, Icons == 1 ? L.T("Icon") : L.T("Icons"), L.P(Icons, "{0} icon", "{0} icons"), Icons));
         if (Tiles > 0) items.Add(new Item(PackGroup.Tiles, Tiles == 1 ? L.T("Tile icon") : L.T("Tile icons"), L.P(Tiles, "{0} tile icon", "{0} tile icons"), Tiles));
+        if (GameIcons > 0) items.Add(new Item(PackGroup.GameIcons, GameIcons == 1 ? L.T("Game icon") : L.T("Game icons"), L.P(GameIcons, "{0} game icon", "{0} game icons"), GameIcons));
         if (Sounds > 0) items.Add(new Item(PackGroup.Sounds, Sounds == 1 ? L.T("Sound") : L.T("Sounds"), L.P(Sounds, "{0} sound", "{0} sounds"), Sounds));
         if (Video > 0) items.Add(new Item(PackGroup.Video, Video == 1 ? L.T("Video") : L.T("Videos"), L.P(Video, "{0} video", "{0} videos"), Video));
 
@@ -117,7 +123,7 @@ public sealed class PackSummary
     public static PackSummary Of(IEnumerable<ThemePackTarget> targets)
     {
         bool home = false, allApps = false;
-        int perApp = 0, icons = 0, tiles = 0, sounds = 0, video = 0, other = 0;
+        int perApp = 0, icons = 0, tiles = 0, gameIcons = 0, sounds = 0, video = 0, other = 0;
         bool originals = false;
         foreach (ThemePackTarget t in targets)
         {
@@ -127,19 +133,20 @@ public sealed class PackSummary
             if (AssetRoots.IsAppBackground(t.Path, out _)) { perApp++; counted = true; }
             if (t.Layer == ThemePack.SvgLayer) { icons++; counted = true; }
             if (t.Path.StartsWith(AssetRoots.Rnps + "/", StringComparison.Ordinal)) { tiles++; counted = true; }
+            if (AssetRoots.IsAppIcon(t.Path, out _)) { gameIcons++; counted = true; }
             if (t.Layer == SoundLayer || t.Layer == ThemePack.VagLayer) { sounds++; counted = true; }
             if (t.Layer == VideoLayer) { video++; counted = true; }
             if (t.Layer == ThemePack.StockLayer) { originals = true; counted = true; }
             if (!counted) other++;
         }
-        return new PackSummary(home, allApps, perApp, icons, tiles, sounds, video, other, originals);
+        return new PackSummary(home, allApps, perApp, icons, tiles, sounds, video, other, originals, gameIcons);
     }
 
     /// <summary>A summary from counts, the way the store lists them (it has no video count).</summary>
-    public static PackSummary FromCounts(bool homeBackground, bool allApps, int perApp, int icons, int tiles, int sounds = 0, int video = 0)
-        => new(homeBackground, allApps, perApp, icons, tiles, sounds, video, other: 0);
+    public static PackSummary FromCounts(bool homeBackground, bool allApps, int perApp, int icons, int tiles, int sounds = 0, int video = 0, int gameIcons = 0)
+        => new(homeBackground, allApps, perApp, icons, tiles, sounds, video, other: 0, gameIcons: gameIcons);
 
     /// <summary>The one-line text for counts, shared with the community store's cards (see <see cref="CommunityTheme.Contents"/>).</summary>
-    public static string Format(bool homeBackground, bool allApps, int perApp, int icons, int tiles, int sounds = 0, int video = 0)
-        => FromCounts(homeBackground, allApps, perApp, icons, tiles, sounds, video).Text;
+    public static string Format(bool homeBackground, bool allApps, int perApp, int icons, int tiles, int sounds = 0, int video = 0, int gameIcons = 0)
+        => FromCounts(homeBackground, allApps, perApp, icons, tiles, sounds, video, gameIcons).Text;
 }

@@ -186,7 +186,7 @@ public sealed partial class ThemeRenderer
         top += 32 - ImportStepGap;
         Paint.FillRect(s, left, top, inner, 1, Theme.PanelStroke);
         top += 1 + 32;
-        PillButton(s, left, top, Busy ? L.T("Importing…") : L.T("Import from USB"), !Busy);
+        PillButton(s, left, top, Working ? L.T("Importing…") : L.T("Import from USB"), !Working);
         top += 64 + 24;
 
         if (!ReferenceEquals(_importStatusFor, LibraryStatus))

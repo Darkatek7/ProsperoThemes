@@ -576,5 +576,13 @@
   "category:abstract": "Abstrakt",
   "category:seasonal": "Saisonal",
   "AI": "KI",
-  "{0} and {1}": "{0} und {1}"
+  "{0} and {1}": "{0} und {1}",
+  "Game icon": "Spielsymbol",
+  "Game icons": "Spielsymbole",
+  "{0} game icon": "{0} Spielsymbol",
+  "{0} game icons": "{0} Spielsymbole",
+  "nothing in this theme fits this console: {0}": "nichts in diesem Theme passt zu dieser Konsole: {0}",
+  "{0} game icon(s): not installed on this console": "{0} Spielsymbol(e): nicht auf dieser Konsole installiert",
+  "{0} game icon(s): restart the console once, then apply the theme again": "{0} Spielsymbol(e): Starte die Konsole einmal neu und wende das Theme dann noch einmal an",
+  "another firmware": "einer anderen Firmware"
 }

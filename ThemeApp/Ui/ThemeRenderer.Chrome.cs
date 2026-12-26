@@ -33,7 +33,7 @@ public sealed partial class ThemeRenderer
     private bool _noticeHeld;
 
     /// <summary>
-    /// Shows one toast in the footer band, replacing the one on screen. It stays while <see cref="Busy"/> is true and
+    /// Shows one toast in the footer band, replacing the one on screen. It stays while a job runs (not for <see cref="OnlyLoads"/>) and
     /// otherwise fades out about six seconds after it was posted, or with <paramref name="hold"/> six seconds after
     /// <see cref="ReleaseNotice"/>. Text that does not fit in two lines is cut with "…".
     /// </summary>
@@ -80,7 +80,7 @@ public sealed partial class ThemeRenderer
         if (_noticeLines.Count == 0) return;
         double age = seconds - _noticeAt;
         if (age < 0) { _noticeAt = seconds; age = 0; }   // the clock started over (the PC preview, tests)
-        float k = Busy || _noticeHeld ? 1f : (float)Math.Clamp((NoticeSeconds - age) / NoticeFade, 0, 1);
+        float k = Working || _noticeHeld ? 1f : (float)Math.Clamp((NoticeSeconds - age) / NoticeFade, 0, 1);
         if (k <= 0f)
         {
             // Over for good: it must not come back when the next job starts.
@@ -89,7 +89,7 @@ public sealed partial class ThemeRenderer
         }
 
         const int padX = 32, padY = 12, dot = 16, gap = 16, bar = 6, barGap = 10, barMinWidth = 560;
-        bool progress = Busy && _noticeProgress >= 0f;
+        bool progress = Working && _noticeProgress >= 0f;
         int lineHeight = _body.LineHeight;
         int width = padX + dot + gap + _noticeTextWidth + padX;
         // With a bar the toast keeps one width while the counts in its text change.
@@ -231,7 +231,7 @@ public sealed partial class ThemeRenderer
 
     // What is on screen under a dialog, as it looks once dimmed. The screen behind a dialog is still, so it is dimmed
     // once (a full-screen pass is several milliseconds) and copied on every later frame, until something it shows changes.
-    private readonly record struct DialogBase(ThemeView View, string? Path, bool Applied, bool Busy, bool AllApps, bool Replace, bool Sounds,
+    private readonly record struct DialogBase(ThemeView View, string? Path, bool Applied, bool Busy, bool Working, bool AllApps, bool Replace, bool Sounds,
         int Row, string StoreUrl, string Firmware, int Count, string NewerVersion, string ReportCode, string? Card, AppUpdate.State UpdateState,
         bool AvatarRow, int AvatarCard, int AvatarCount, bool AvatarsLoaded, string? AvatarApplied, int StoreAvatar, int StoreAvatarCount, int StorePreviews,
         NoOriginalKind NoOriginal);
@@ -239,7 +239,7 @@ public sealed partial class ThemeRenderer
     private DialogBase _dialogKey;
 
     private DialogBase DialogBaseKey(ThemeBrowser browser, ThemeLibraryEntry? selected, int count) =>
-        new(browser.View, selected?.Path, selected is not null && IsApplied(selected), Busy, AllAppsBackgrounds, ReplaceEarlierThemes,
+        new(browser.View, selected?.Path, selected is not null && IsApplied(selected), Busy, Working, AllAppsBackgrounds, ReplaceEarlierThemes,
             Sounds, browser.SystemSelected, browser.StoreUrl, Firmware, count, NewerVersion, ReportCode, SelectedCommunityId, UpdateState,
             browser.AvatarRowFocused, browser.AvatarSelected, _avatars.Count, AvatarsLoaded, AppliedAvatarId,
             browser.AvatarStoreSelected, AvatarStore.Count, AvatarStorePreviews.Count, _noOriginalKinds);

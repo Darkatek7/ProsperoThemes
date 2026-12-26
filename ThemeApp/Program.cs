@@ -187,7 +187,10 @@ internal sealed class ThemeApp : ProsperoApp
         try { if (StockCatalog.PathFor(_firmware) is { } catalog && FileSystem.Exists(catalog)) bundledCatalog = FileSystem.ReadAllText(catalog); }
         catch { /* then the store's, if there is one */ }
         try { (_stock, _catalogSource) = StoreCatalog.Load(StockCatalog.FirmwareName(_firmware), bundledCatalog, AppData.Files); }
-        catch { /* a firmware without a catalog: only the app's own records tell a theme's file from an original */ }
+        catch { /* a firmware without a catalog */ }
+        // Without a catalog the firmware next to this one tell what the originals most likely are; the applier wants proof for each.
+        try { if (_catalogSource == CatalogSource.None) _stock = DeviceThemeLibrary.AssumedCatalog(StockCatalog.FirmwareName(_firmware)); }
+        catch { /* then only the app's own records tell a theme's file from an original */ }
         _renderer.CatalogSource = _catalogSource;
         // A named firmware without any catalog is asked once, the first time System opens, for a firmware report.
         try { _reportAsk = _settings.ReportToAsk(StockCatalog.FirmwareName(_firmware), _catalogSource != CatalogSource.None); }
@@ -280,7 +283,11 @@ internal sealed class ThemeApp : ProsperoApp
     private void StartWork(Func<LibrarySnapshot> work, bool announce = false, bool notify = false)
     {
         if (_fitChecking) { _afterFit = () => StartWork(work, announce, notify); return; }
-        if (_busy) { Wait(); return; }
+        if (_busy)
+        {
+            if (!QueueBehindLoads(() => StartWork(work, announce, notify))) Wait();
+            return;
+        }
         _busy = true;
         _renderer.Busy = true;
         _renderer.Status = "Loading library…";
@@ -426,21 +433,46 @@ internal sealed class ThemeApp : ProsperoApp
     /// </summary>
     private ApplyResult ReapplyLook(SystemUpdate.Plan plan, string busyText)
     {
+        if (plan.Layers.Count > 1 && ReapplyAtOnce(plan, busyText) is { } once) return once;
         ApplyResult? result = null;
         for (int i = 0; i < plan.Layers.Count; i++)
         {
             LookLayer layer = plan.Layers[i];
-            var applier = new ThemeApplier(new HelperDeviceFiles(), HelperDeviceFiles.UnixSeconds)
-            {
-                IncludeAllApps = _allAppsBackgrounds, KeepEarlierThemes = i > 0, Firmware = _firmware, Stock = _stock, Parts = layer.Parts,
-                Progress = new WorkProgress(this, busyText), SourcePath = layer.Pack, UiSoundVolume = _settings.SoundVolume / 100.0, MusicVolume = _settings.MusicVolume / 100.0,
-            };
-            result = applier.Apply(ThemeArchive.Open(AppData.Files.ReadAllBytes(layer.Pack)));
+            result = LayerApplier(busyText, layer, keep: i > 0).Apply(ThemeArchive.Open(AppData.Files.ReadAllBytes(layer.Pack)));
             if (!result.Success) return new ApplyResult(false, L.F("“{0}”", layer.Name) + ": " + result.Message, result.Written);
         }
+        return Reapplied(plan, result!);
+    }
+
+    // What the packs of a look may weigh together to be held at once; the heap is 256 MiB, and a background unpacks to 8 MB.
+    private const long LookAtOnceBytes = 64L * 1024 * 1024;
+
+    // The whole look in one pass (ThemeApplier.ApplyLook), so no file is written several times. Null when it has to go theme by theme.
+    private ApplyResult? ReapplyAtOnce(SystemUpdate.Plan plan, string busyText)
+    {
+        var layers = new List<ThemeApplier.Layer>();
+        long bytes = 0;
+        foreach (LookLayer layer in plan.Layers)
+        {
+            byte[] archive = AppData.Files.ReadAllBytes(layer.Pack);
+            if ((bytes += archive.Length) > LookAtOnceBytes) return null;
+            layers.Add(new ThemeApplier.Layer(ThemeArchive.Open(archive), layer.Pack, layer.Parts));
+        }
+        ApplyResult? result = LayerApplier(busyText, plan.Layers[^1], keep: false).ApplyLook(layers);
+        return result is { Success: true } ? Reapplied(plan, result) : result;
+    }
+
+    private ThemeApplier LayerApplier(string busyText, LookLayer layer, bool keep) => new(new HelperDeviceFiles(), HelperDeviceFiles.UnixSeconds)
+    {
+        IncludeAllApps = _allAppsBackgrounds, KeepEarlierThemes = keep, Firmware = _firmware, Stock = _stock, Parts = layer.Parts,
+        Progress = new WorkProgress(this, busyText), SourcePath = layer.Pack, UiSoundVolume = _settings.SoundVolume / 100.0, MusicVolume = _settings.MusicVolume / 100.0,
+    };
+
+    private static ApplyResult Reapplied(SystemUpdate.Plan plan, ApplyResult result)
+    {
         string gone = plan.Missing.Count == 0 ? "" : " " + L.F("Left out, no longer in the library: {0}.", string.Join(", ", plan.Missing));
         string count = plan.Layers.Count > 1 ? L.F("Applied {0} themes again.", plan.Layers.Count) + " " : "";
-        return new ApplyResult(true, count + result!.Message + gone, result.Written);
+        return new ApplyResult(true, count + result.Message + gone, result.Written);
     }
 
     /// <summary>"Not now" after a system update: not asked again until the next one.</summary>
@@ -567,6 +599,58 @@ internal sealed class ThemeApp : ProsperoApp
             });
         }) { IsBackground = true, Name = "ThemeFit" };
         _worker.Start();
+    }
+
+    // Only a store list or its pictures load, and nothing waits behind them yet: a job the user starts now stops them and runs next.
+    private bool OnlyLoads => (_listLoading && _queuedJob is null) || (!_listLoading && _avatarListLoading && _avatarQueued is null);
+
+    // Something runs that a press has to wait for. The check of the open pack (CheckFit) and the store's loads are not: they step aside.
+    private bool Blocked => _busy && !_fitChecking && !OnlyLoads;
+
+    /// <summary>
+    /// Runs <paramref name="job"/> as soon as the store list or the pictures that load now have stopped (after the one on its way).
+    /// They go on when the job is over (<see cref="ResumeLoads"/>). False when something else holds the app.
+    /// </summary>
+    private bool QueueBehindLoads(Action job)
+    {
+        if (!OnlyLoads) return false;
+        if (_listLoading)
+        {
+            _queuedJob = job;
+            _stopList = true;
+        }
+        else
+        {
+            _avatarQueued = job;
+            _stopAvatarList = true;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Goes on with the store loads a job stopped, or that were asked for while one ran, once the app is idle: first those of the tab
+    /// on screen. They show no notice, so the result of the job stays readable.
+    /// </summary>
+    private void ResumeLoads()
+    {
+        void Themes()
+        {
+            if (_busy) return;
+            if (_reloadList)
+            {
+                _reloadList = false;
+                StartCommunityList(quiet: true);
+            }
+            else if (_previewsMissing) StartCommunityPreviews();
+        }
+        void Avatars()
+        {
+            if (_busy) return;
+            if (_avatarListWanted) StartAvatarStoreList(quiet: true);
+            else if (_avatarPreviewsMissing) StartAvatarPreviews();
+        }
+        if (_browser.View == ThemeView.Community) { Themes(); Avatars(); }
+        else { Avatars(); Themes(); }
     }
 
     /// <summary>A press that needs the app idle came while a job runs.</summary>
@@ -703,7 +787,12 @@ internal sealed class ThemeApp : ProsperoApp
             _renderer.Notify(L.T(busyText), NoticeLevel.Info);
             return;
         }
-        if (_busy) { Wait(); return; }
+        if (_busy)
+        {
+            if (QueueBehindLoads(() => StartHelperWork(busyText, needsHelper, work, offerRestart, holdResult, after))) _renderer.Notify(L.T(busyText), NoticeLevel.Info);
+            else Wait();
+            return;
+        }
         // /app0 is a live view of the install folder: after an update a helper would start from the new ELF, which this
         // (old) program does not expect.
         if (_installedVersion is not null && needsHelper)
@@ -790,9 +879,8 @@ internal sealed class ThemeApp : ProsperoApp
         }
         // The queued store downloads go before everything below: the list's pages, pictures and the avatar list wait for them.
         if (!_busy) StartQueuedDownload();
-        // The Avatars tab's list or pictures, asked for while a job ran or stopped for one.
-        if (!_busy && _avatarListWanted) StartAvatarStoreList();
-        else if (!_busy && _avatarPreviewsMissing) StartAvatarPreviews();
+        // The store lists and pictures that were asked for while a job ran or stopped for one.
+        ResumeLoads();
         // The cursor is near the end of the Themes tab's list: its next page, when the store has one.
         if (!_busy && _communityMore && _browser.CommunityNearEnd) StartCommunityMore();
         // A job's notice keeps the toast; the update notice waits until the app is idle.
@@ -802,12 +890,13 @@ internal sealed class ThemeApp : ProsperoApp
             _updateNotice = null;
         }
         CheckFit();
+        _renderer.OnlyLoads = _busy && !Blocked;
         if (context.Input.Buttons != 0 && context.Input.Buttons != context.PreviousInput.Buttons) _renderer.ReleaseNotice();
         _preview.BeforeUpdate(_entries);
         _browser.Update(UiInput.From(context.Input, context.PreviousInput),
             preview: context.Pressed(ScePadButton.Square), options: context.Pressed(ScePadButton.Options),
             triangle: context.Pressed(ScePadButton.Triangle), asksScope: SelectedHasAllAppsBackground(),
-            allAppsScope: _allAppsBackgrounds, busy: _busy && !_fitChecking,
+            allAppsScope: _allAppsBackgrounds, busy: Blocked,
             removable: _browser.Selected >= 0 && _browser.Selected < _entries.Count && !_entries[_browser.Selected].Bundled,
             parts: SelectedParts(), sounds: _settings.Sounds, restorable: _restorable,
             communityUpdate: SelectedCommunity() is { } card && _renderer.CommunityUpdates.Contains(card.Id),
@@ -1082,7 +1171,7 @@ internal sealed class ThemeApp : ProsperoApp
         }
         _renderer.Notify(hide ? L.T("The Themes tab leaves out themes with AI pictures.") : L.T("The Themes tab lists themes with AI pictures too."),
             NoticeLevel.Info);
-        if (!_busy && _community.Count > 0) StartCommunityList();
+        if (_community.Count > 0) StartCommunityList();
     }
 
     private void ToggleSounds()
@@ -1241,7 +1330,7 @@ internal sealed class ThemeApp : ProsperoApp
         if (_busy)
         {
             if (change is null) _avatarScanAfterWork = true;
-            else Wait();
+            else if (!QueueBehindLoads(() => StartAvatarScan(change))) Wait();
             return;
         }
         _busy = true;
@@ -1342,10 +1431,8 @@ internal sealed class ThemeApp : ProsperoApp
     {
         if (_busy)
         {
-            if (_listLoading && _queuedJob is null)
+            if (QueueBehindLoads(() => StartCommunityWork(busyText, work, loadsList, finished)))
             {
-                _queuedJob = () => StartCommunityWork(busyText, work, loadsList, finished);
-                _stopList = true;
                 if (busyText.Length > 0) _renderer.Notify(busyText, NoticeLevel.Info);
             }
             else Wait();
@@ -1358,7 +1445,7 @@ internal sealed class ThemeApp : ProsperoApp
         }
         _busy = true;
         _renderer.Busy = true;
-        if (loadsList) _renderer.CommunityStatus = busyText;
+        if (loadsList && busyText.Length > 0) _renderer.CommunityStatus = busyText;
         if (busyText.Length > 0) _renderer.Notify(busyText, NoticeLevel.Info);
         _worker = new Thread(() =>
         {
@@ -1389,6 +1476,11 @@ internal sealed class ThemeApp : ProsperoApp
                     else _reloadList = true;
                     _listStopped = false;
                 }
+                // A sort or a category chip pressed while this job ran moved the pills and chips but not the list (another job
+                // refused it, or a list load stopped early for it): it is loaded with the sort and category they show.
+                bool moved = _browser.CommunitySort != _listSort || _browser.CommunityCategory != _listCategory || _browser.CommunityQuery != _listQuery
+                    || _browser.CommunityHideAi != _listHideAi;
+                if (moved) _reloadList = true;
                 // A download or a like pressed while the pictures loaded goes first.
                 if (_queuedJob is { } next)
                 {
@@ -1396,15 +1488,10 @@ internal sealed class ThemeApp : ProsperoApp
                     next();
                     return;
                 }
-                // The queued downloads come before the list and its pictures, which go on when the queue is empty.
+                // The queued downloads come before the list and its pictures, which go on when the queue is empty (ResumeLoads). A list
+                // stopped before it arrived is loaded again even when the pills went back to it.
                 if (StartQueuedDownload()) return;
-                // A sort or a category chip pressed while this job ran moved the pills and chips but not the list (another
-                // job refused it with "Please wait"; a list load stopped early for it). Load it now, with the sort and
-                // category they show. A list stopped before it arrived is loaded again even when the pills went back to it.
-                if (_browser.CommunitySort != _listSort || _browser.CommunityCategory != _listCategory || _browser.CommunityQuery != _listQuery
-                    || _browser.CommunityHideAi != _listHideAi
-                    || _reloadList) StartCommunityList();
-                else if (_previewsMissing) StartCommunityPreviews();
+                if (moved) StartCommunityList();
             });
         }) { IsBackground = true, Name = "Community" };
         _worker.Start();
@@ -1555,7 +1642,7 @@ internal sealed class ThemeApp : ProsperoApp
         catch (Exception ex) { return new ApplyResult(false, L.F("The update failed: {0} Nothing was changed that stops the old version from starting.", ex.Message), []); }
     }
 
-    private void StartCommunityList()
+    private void StartCommunityList(bool quiet = false)
     {
         string baseUrl = _settings.StoreUrl;
         var sort = (CommunitySort)_browser.CommunitySort;
@@ -1587,10 +1674,19 @@ internal sealed class ThemeApp : ProsperoApp
             }
             return;
         }
+        // Another job runs: the list follows it (ResumeLoads). The avatar pictures only have to stop for it.
+        if (_busy)
+        {
+            _reloadList = true;
+            if (_avatarListLoading) _stopAvatarList = true;
+            if (_community.Count == 0) _renderer.CommunityStatus = busyText;
+            return;
+        }
         _stopList = false;
         _listStopped = false;
         _listPosted = false;
-        bool started = StartCommunityWork(busyText, http =>
+        if (quiet && _community.Count == 0) _renderer.CommunityStatus = busyText;
+        bool started = StartCommunityWork(quiet ? "" : busyText, http =>
         {
             HttpResponse answer = http.GetWithRetry(CommunityList.ListUrl(baseUrl, sort, categoryId, query: query, hideAi: hideAi));
             if (!answer.IsSuccess) return new StoreResult(L.F("Store responded with status {0}.", answer.StatusCode), NoticeLevel.Error);
@@ -1714,25 +1810,29 @@ internal sealed class ThemeApp : ProsperoApp
     /// </summary>
     private bool LoadPreviews(StoreHttpClient http, List<CommunityTheme> themes)
     {
-        foreach (CommunityTheme theme in themes)
+        try
         {
-            if (_stopList)
+            foreach (CommunityTheme theme in themes)
             {
-                _listStopped = true;
-                return false;
+                if (_stopList)
+                {
+                    _listStopped = true;
+                    return false;
+                }
+                if (theme.PictureUrl is null) continue;
+                try
+                {
+                    HttpResponse picture = http.GetKept(theme.PictureUrl);
+                    if (!picture.IsSuccess || picture.Body.Length == 0) continue;
+                    string id = theme.Id;
+                    byte[] body = picture.Body;
+                    _results.Post(() => _renderer.CommunityPreviews[id] = body);
+                }
+                catch { /* a missing preview leaves the placeholder */ }
             }
-            if (theme.PictureUrl is null) continue;
-            try
-            {
-                HttpResponse picture = http.Get(theme.PictureUrl);
-                if (!picture.IsSuccess || picture.Body.Length == 0) continue;
-                string id = theme.Id;
-                byte[] body = picture.Body;
-                _results.Post(() => _renderer.CommunityPreviews[id] = body);
-            }
-            catch { /* a missing preview leaves the placeholder */ }
+            return true;
         }
-        return true;
+        finally { http.CloseKept(); }
     }
 
     /// <summary>
@@ -1968,17 +2068,8 @@ internal sealed class ThemeApp : ProsperoApp
     {
         if (_busy)
         {
-            if (_avatarListLoading && _avatarQueued is null)
+            if (QueueBehindLoads(() => StartAvatarStoreWork(busyText, work, loadsList)))
             {
-                _avatarQueued = () => StartAvatarStoreWork(busyText, work, loadsList);
-                _stopAvatarList = true;
-                if (busyText.Length > 0) _renderer.Notify(busyText, NoticeLevel.Info);
-            }
-            else if (_listLoading && _queuedJob is null)
-            {
-                // The Themes tab's pictures hold the worker: they stop and run this job from their own end.
-                _queuedJob = () => StartAvatarStoreWork(busyText, work, loadsList);
-                _stopList = true;
                 if (busyText.Length > 0) _renderer.Notify(busyText, NoticeLevel.Info);
             }
             else Wait();
@@ -1993,7 +2084,7 @@ internal sealed class ThemeApp : ProsperoApp
         _busy = true;
         _renderer.Busy = true;
         _stopAvatarList = false;
-        if (loadsList) _renderer.AvatarStoreStatus = busyText;
+        if (loadsList && busyText.Length > 0) _renderer.AvatarStoreStatus = busyText;
         if (loadsList) _renderer.AvatarStoreError = false;
         if (busyText.Length > 0) _renderer.Notify(busyText, NoticeLevel.Info);
         _worker = new Thread(() =>
@@ -2032,11 +2123,8 @@ internal sealed class ThemeApp : ProsperoApp
                     next();
                     return;
                 }
-                // A theme download queued on the Themes tab goes before that tab's list goes on.
-                if (StartQueuedDownload()) return;
-                // The Themes tab's list may have been stopped for this job; it goes on now.
-                if (_reloadList) StartCommunityList();
-                else if (_previewsMissing) StartCommunityPreviews();
+                // A theme download queued on the Themes tab goes before that tab's list goes on (ResumeLoads).
+                StartQueuedDownload();
             });
         }) { IsBackground = true, Name = "AvatarStore" };
         _worker.Start();
@@ -2048,7 +2136,7 @@ internal sealed class ThemeApp : ProsperoApp
     /// picture as soon as it is here). A sort pressed while a load runs stops it after the picture on its way and loads again; one
     /// pressed during another job loads when the app is idle again (OnFrame).
     /// </summary>
-    private void StartAvatarStoreList()
+    private void StartAvatarStoreList(bool quiet = false)
     {
         string baseUrl = _settings.StoreUrl;
         var sort = (CommunitySort)_browser.AvatarStoreSort;
@@ -2070,7 +2158,9 @@ internal sealed class ThemeApp : ProsperoApp
             }
             else
             {
+                // The Themes tab's list or pictures only have to stop for this one; any other job is waited for.
                 _avatarListWanted = true;
+                if (_listLoading) _stopList = true;
                 if (_avatarStore.Count == 0) _renderer.AvatarStoreStatus = busyText;
             }
             return;
@@ -2079,7 +2169,8 @@ internal sealed class ThemeApp : ProsperoApp
         _avatarPreviewsMissing = false;
         _avatarListStopped = false;
         _avatarListPosted = false;
-        bool started = StartAvatarStoreWork(busyText, http =>
+        if (quiet && _avatarStore.Count == 0) _renderer.AvatarStoreStatus = busyText;
+        bool started = StartAvatarStoreWork(quiet ? "" : busyText, http =>
         {
             HttpResponse answer = http.GetWithRetry(AvatarStore.ListUrl(baseUrl, sort, pageSize: 36, query: query));
             if (!answer.IsSuccess) return new StoreResult(L.F("Store responded with status {0}.", answer.StatusCode), NoticeLevel.Error);
@@ -2129,25 +2220,29 @@ internal sealed class ThemeApp : ProsperoApp
     /// </summary>
     private bool LoadAvatarPreviews(StoreHttpClient http, List<StoreAvatar> avatars)
     {
-        foreach (StoreAvatar avatar in avatars)
+        try
         {
-            if (_stopAvatarList)
+            foreach (StoreAvatar avatar in avatars)
             {
-                _avatarListStopped = true;
-                return false;
+                if (_stopAvatarList)
+                {
+                    _avatarListStopped = true;
+                    return false;
+                }
+                if (avatar.PreviewUrl is null) continue;
+                try
+                {
+                    HttpResponse picture = http.GetKept(avatar.PreviewUrl);
+                    if (!picture.IsSuccess || picture.Body.Length == 0) continue;
+                    string id = avatar.Id;
+                    byte[] body = picture.Body;
+                    _results.Post(() => _renderer.AvatarStorePreviews[id] = body);
+                }
+                catch { /* a missing preview leaves the placeholder */ }
             }
-            if (avatar.PreviewUrl is null) continue;
-            try
-            {
-                HttpResponse picture = http.Get(avatar.PreviewUrl);
-                if (!picture.IsSuccess || picture.Body.Length == 0) continue;
-                string id = avatar.Id;
-                byte[] body = picture.Body;
-                _results.Post(() => _renderer.AvatarStorePreviews[id] = body);
-            }
-            catch { /* a missing preview leaves the placeholder */ }
+            return true;
         }
-        return true;
+        finally { http.CloseKept(); }
     }
 
     /// <summary>
@@ -2254,6 +2349,9 @@ internal sealed class ThemeApp : ProsperoApp
     protected override void OnUnload()
     {
         _worker?.Join();
+        // A job that waited for the store's pictures must not start now: nobody would wait for it.
+        _queuedJob = _avatarQueued = _afterFit = null;
+        _downloadQueue.Clear();
         _results.RunPending();
         _http?.Dispose();
         _preview.Dispose();

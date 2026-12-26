@@ -576,5 +576,13 @@
   "category:abstract": "Abstracto",
   "category:seasonal": "Temporada",
   "AI": "IA",
-  "{0} and {1}": "{0} y {1}"
+  "{0} and {1}": "{0} y {1}",
+  "Game icon": "Icono de juego",
+  "Game icons": "Iconos de juegos",
+  "{0} game icon": "{0} icono de juego",
+  "{0} game icons": "{0} iconos de juegos",
+  "nothing in this theme fits this console: {0}": "nada de este tema sirve para esta consola: {0}",
+  "{0} game icon(s): not installed on this console": "{0} icono(s) de juego: no instalado(s) en esta consola",
+  "{0} game icon(s): restart the console once, then apply the theme again": "{0} icono(s) de juego: reinicia la consola una vez y vuelve a aplicar el tema",
+  "another firmware": "otro firmware"
 }

@@ -19,10 +19,13 @@ public sealed record CommunityTheme(
     /// library's own line for the same pack: the music counts as one of its sounds. The store's summary has no video
     /// count, so that is absent.
     /// </summary>
-    public string Contents => PackSummary.Format(Fallback, AllApps, PerApp, Icons, Tiles, Sounds + (Music ? 1 : 0));
+    public string Contents => PackSummary.Format(Fallback, AllApps, PerApp, Icons, Tiles, Sounds + (Music ? 1 : 0), gameIcons: GameIcons);
 
     /// <summary>Background music (bgm_*.at9) is in the pack; false from a store that predates the music count.</summary>
     public bool Music { get; init; }
+
+    /// <summary>Tile icons of single games and apps; 0 from a store that predates the count.</summary>
+    public int GameIcons { get; init; }
 
     /// <summary>UI sounds and other system sound files besides the music; 0 from a store that predates the count.</summary>
     public int Sounds { get; init; }
@@ -177,6 +180,7 @@ public static class CommunityList
                 ThumbUrl = Absolute(baseUrl, e.GetString("thumbUrl")),
                 Music = s.GetBool("music"),
                 Sounds = s.GetInt("sounds"),
+                GameIcons = s.GetInt("appIcons"),
                 Ai = e.GetBool("ai"),
             });
         }

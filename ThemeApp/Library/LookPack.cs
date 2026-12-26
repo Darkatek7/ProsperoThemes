@@ -31,6 +31,7 @@ public static class LookPack
     {
         var targets = new List<ThemePackTarget>();
         var index = new Dictionary<string, int>(StringComparer.Ordinal);
+        var replaced = new HashSet<int>();   // places in targets that no longer count
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         var apps = new Dictionary<string, string>(StringComparer.Ordinal);
         var icons = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -48,6 +49,10 @@ public static class LookPack
         foreach (LookLayer layer in look)
         {
             ThemePack pack = open(layer);
+            // A main background also goes to the system tiles its pack does not name, over what an earlier layer gave them.
+            if ((layer.Parts & ThemePart.Background) != 0 && pack.Manifest.Targets.Any(t => t.Path == AssetRoots.HubBackground))
+                foreach (string tile in AssetRoots.SystemTileBackgrounds)
+                    if (index.Remove(tile, out int gone)) replaced.Add(gone);
             foreach (ThemePackTarget target in pack.ApplicableTargets())
             {
                 if ((ThemeParts.Of(target) & layer.Parts) == 0) continue;
@@ -77,6 +82,7 @@ public static class LookPack
             if ((layer.Parts & ThemePart.Background) != 0) cover = picture ?? cover;
             anyCover = picture ?? anyCover;
         }
+        targets = targets.Where((_, at) => !replaced.Contains(at)).ToList();
         if (targets.Count == 0) throw new ThemePackException(L.T("The look has nothing to save."));
         cover ??= anyCover;
 

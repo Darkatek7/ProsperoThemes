@@ -114,6 +114,26 @@ public static class HelperPaths
         return end == p.Length || p[end] == (byte)'/' ? end : -1;
     }
 
+    // ---- the titles' own pictures --------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Under <c>/user/app</c> the helper touches two files per title and nothing else: <c>/user/app/&lt;TID&gt;/sce_sys/pic0.dds</c>, its
+    /// home background, and (v13) <c>icon0.png</c>, its tile icon, each also as the <c>.tmp</c> it is written to first.
+    /// </summary>
+    public static bool IsTitlePicture(ReadOnlySpan<byte> path)
+    {
+        if (!StartsWith(path, "/user/app/"u8) || !IsClean(path)) return false;
+        ReadOnlySpan<byte> rest = path[10..];
+        int title = 0;
+        while (title < rest.Length && rest[title] != (byte)'/') title++;
+        if (title == 0 || title > 16) return false;
+        rest = rest[title..];
+        if (rest.Length > 4 && rest[^4..].SequenceEqual(".tmp"u8)) rest = rest[..^4];
+        return rest.SequenceEqual("/sce_sys/pic0.dds"u8) || rest.SequenceEqual("/sce_sys/icon0.png"u8);
+    }
+
+    public static bool IsTitlePicture(string path) => Encode(path, stackalloc byte[MaxPath], out ReadOnlySpan<byte> bytes) && IsTitlePicture(bytes);
+
     // ---- the spare system copy (v12) ----------------------------------------------------------------------------------
 
     /// <summary>

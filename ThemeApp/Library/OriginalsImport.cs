@@ -114,6 +114,17 @@ public static class SpareOriginals
     {
         if (stock.Count == 0) return new SpareResult(SpareState.NoCatalog, [], []);
         List<string> missing = [];
+        // Without a measured catalog a file that is not the expected original may be this firmware's own: it is looked for, but only
+        // one that is known to be a theme's counts as missing.
+        SpareResult Known(SpareResult result)
+        {
+            if (!stock.Assumed || result.NotFound.Count == 0) return result;
+            List<string> themed = result.NotFound.Where(applier.ShowsTheme).ToList();
+            var unclear = result.NotFound.Except(themed).ToHashSet(StringComparer.Ordinal);
+            if (unclear.Count == 0) return result;
+            SpareState state = result.State == SpareState.Read && result.Found == 0 && themed.Count == 0 ? SpareState.NoCatalog : result.State;
+            return result with { State = state, NotFound = themed, Missing = result.Missing.Where(m => !unclear.Contains(m)).ToList() };
+        }
         try
         {
             missing = applier.MissingOriginals(parts);
@@ -122,7 +133,7 @@ public static class SpareOriginals
             try
             {
                 SpareState state = spare.Open(out string? problem);
-                if (state != SpareState.Read) return new SpareResult(state, missing, missing, Problem: problem);
+                if (state != SpareState.Read) return Known(new SpareResult(state, missing, missing, Problem: problem));
                 var import = new OriginalsImport(applier, stock, others);
                 var notFound = new List<string>();
                 for (int i = 0; i < missing.Count; i++)
@@ -130,11 +141,16 @@ public static class SpareOriginals
                     applier.Progress?.Report(ThemeApplier.StepRecover, i + 1, missing.Count);
                     if (!import.Take(missing[i], spare)) notFound.Add(missing[i]);
                 }
-                return new SpareResult(SpareState.Read, missing, notFound, import.Imported + import.AlreadyThere + import.FromOther, import.Error);
+                return Known(new SpareResult(SpareState.Read, missing, notFound, import.Imported + import.AlreadyThere + import.FromOther, import.Error));
             }
             finally { spare.Close(); }
         }
-        catch (Exception ex) { return new SpareResult(SpareState.Unavailable, missing, missing, Problem: ex.Message); }
+        catch (Exception ex)
+        {
+            var failed = new SpareResult(SpareState.Unavailable, missing, missing, Problem: ex.Message);
+            try { return Known(failed); }
+            catch { return stock.Assumed ? failed with { Missing = [], NotFound = [] } : failed; }   // unclear files are not called missing
+        }
     }
 
     /// <summary><see cref="Fetch"/>, then <see cref="ThemeApplier.RestoreOriginals(ThemePart)"/>, with one message for both.</summary>

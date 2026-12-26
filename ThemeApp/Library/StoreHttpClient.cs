@@ -129,6 +129,43 @@ public sealed unsafe class StoreHttpClient : IDisposable
         }
     }
 
+    // The connection GetKept leaves open, and the server it goes to ("https://host"); 0 for none. Used by one thread at a time.
+    private int _keptConnection;
+    private string _keptServer = "";
+
+    /// <summary>
+    /// A GET over a connection that stays open for the next one to the same server, for a row of small files: only the first pays for
+    /// the connection and its TLS handshake. When the kept connection fails (the server closed it, the network blinked), the file is
+    /// asked for once more over a new one. Not for two threads at once; <see cref="CloseKept"/> ends it.
+    /// </summary>
+    public HttpResponse GetKept(string url)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        string server = new Uri(url).GetLeftPart(UriPartial.Authority);
+        bool reused = _keptConnection > 0 && _keptServer == server;
+        if (!reused)
+        {
+            CloseKept();
+            _keptConnection = Connect(url);
+            _keptServer = server;
+        }
+        try { return Request(_keptConnection, HttpMethod.Get, url, default, null, MaxBodyBytes); }
+        catch
+        {
+            CloseKept();
+            if (!reused) throw;
+            return Get(url);
+        }
+    }
+
+    /// <summary>Closes the connection <see cref="GetKept"/> left open, if there is one.</summary>
+    public void CloseKept()
+    {
+        if (_keptConnection > 0) _api.DeleteConnection(_keptConnection);
+        _keptConnection = 0;
+        _keptServer = "";
+    }
+
     /// <summary>Sends one request and reads the whole answer.</summary>
     /// <param name="headers">Header lines such as <c>"X-Device-Id: abc"</c>.</param>
     /// <param name="maxBodyBytes">The largest answer read; at most <see cref="MaxBodyBytes"/>.</param>
@@ -137,45 +174,55 @@ public sealed unsafe class StoreHttpClient : IDisposable
     {
         ArgumentException.ThrowIfNullOrEmpty(url);
         ObjectDisposedException.ThrowIf(_disposed, this);
-        byte[] urlBytes = Utf8(url);
-        fixed (byte* u = urlBytes)
+        int connection = Connect(url);
+        try { return Request(connection, method, url, body, headers, maxBodyBytes); }
+        finally { _api.DeleteConnection(connection); }
+    }
+
+    private int Connect(string url)
+    {
+        fixed (byte* u = Utf8(url))
         {
             int connId = _api.CreateConnectionWithURL(_templateId, u, 1);
             SceResult.ThrowIfFailed(connId, "sceHttpCreateConnectionWithURL");
+            return connId;
+        }
+    }
+
+    private HttpResponse Request(int connId, HttpMethod method, string url, ReadOnlySpan<byte> body, string[]? headers, int maxBodyBytes)
+    {
+        fixed (byte* u = Utf8(url))
+        {
+            int reqId = _api.CreateRequestWithURL(connId, (int)method, u, (ulong)body.Length);
+            SceResult.ThrowIfFailed(reqId, "sceHttpCreateRequestWithURL");
             try
             {
-                int reqId = _api.CreateRequestWithURL(connId, (int)method, u, (ulong)body.Length);
-                SceResult.ThrowIfFailed(reqId, "sceHttpCreateRequestWithURL");
-                try
+                foreach (string header in headers ?? [])
                 {
-                    foreach (string header in headers ?? [])
-                    {
-                        int colon = header.IndexOf(':');
-                        if (colon <= 0) throw new ArgumentException("'" + header + "' is not a header line.", nameof(headers));
-                        fixed (byte* name = Utf8(header[..colon].Trim()))
-                        fixed (byte* value = Utf8(header[(colon + 1)..].Trim()))
-                            SceResult.ThrowIfFailed(_api.AddRequestHeader(reqId, name, value, HeaderOverwrite), "sceHttpAddRequestHeader");
-                    }
-
-                    int sent;
-                    fixed (byte* data = body)
-                        sent = _api.SendRequest(reqId, body.IsEmpty ? null : data, (nuint)body.Length);
-                    SceResult.ThrowIfFailed(sent, "sceHttpSendRequest");
-
-                    int status = 0;
-                    SceResult.ThrowIfFailed(_api.GetStatusCode(reqId, &status), "sceHttpGetStatusCode");
-                    int lengthResult = 0;
-                    ulong contentLength = 0;
-                    SceResult.ThrowIfFailed(_api.GetResponseContentLength(reqId, &lengthResult, &contentLength), "sceHttpGetResponseContentLength");
-
-                    string responseHeaders = ReadHeaders(reqId);
-                    // A result of 0 means the server sent Content-Length; otherwise the body is chunked.
-                    byte[] responseBody = method == HttpMethod.Head ? [] : ReadBody(reqId, lengthResult == 0, contentLength, Math.Min(maxBodyBytes, MaxBodyBytes));
-                    return new HttpResponse(status, responseBody, responseHeaders);
+                    int colon = header.IndexOf(':');
+                    if (colon <= 0) throw new ArgumentException("'" + header + "' is not a header line.", nameof(headers));
+                    fixed (byte* name = Utf8(header[..colon].Trim()))
+                    fixed (byte* value = Utf8(header[(colon + 1)..].Trim()))
+                        SceResult.ThrowIfFailed(_api.AddRequestHeader(reqId, name, value, HeaderOverwrite), "sceHttpAddRequestHeader");
                 }
-                finally { _api.DeleteRequest(reqId); }
+
+                int sent;
+                fixed (byte* data = body)
+                    sent = _api.SendRequest(reqId, body.IsEmpty ? null : data, (nuint)body.Length);
+                SceResult.ThrowIfFailed(sent, "sceHttpSendRequest");
+
+                int status = 0;
+                SceResult.ThrowIfFailed(_api.GetStatusCode(reqId, &status), "sceHttpGetStatusCode");
+                int lengthResult = 0;
+                ulong contentLength = 0;
+                SceResult.ThrowIfFailed(_api.GetResponseContentLength(reqId, &lengthResult, &contentLength), "sceHttpGetResponseContentLength");
+
+                string responseHeaders = ReadHeaders(reqId);
+                // A result of 0 means the server sent Content-Length; otherwise the body is chunked.
+                byte[] responseBody = method == HttpMethod.Head ? [] : ReadBody(reqId, lengthResult == 0, contentLength, Math.Min(maxBodyBytes, MaxBodyBytes));
+                return new HttpResponse(status, responseBody, responseHeaders);
             }
-            finally { _api.DeleteConnection(connId); }
+            finally { _api.DeleteRequest(reqId); }
         }
     }
 
@@ -213,6 +260,7 @@ public sealed unsafe class StoreHttpClient : IDisposable
     public void Dispose()
     {
         if (_disposed) return;
+        CloseKept();
         _disposed = true;
         _api.DeleteTemplate(_templateId);
         _api.HttpTerm(_httpCtxId);
