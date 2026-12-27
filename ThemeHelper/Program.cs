@@ -314,7 +314,7 @@ internal static unsafe class Program
 
             if (StartsWith(line, "LIST "))
             {
-                ServeList(client, line + 5);
+                ServeList(client, line + 5, scratch);
                 continue;
             }
 
@@ -971,7 +971,7 @@ internal static unsafe class Program
     /// names (the title ids that may carry an entry background; the user ids), and for folders in the app's own folder, in
     /// the install folder and in a profile folder, where it reports sub-folders as "D name" and files as "F name".
     /// </summary>
-    private static void ServeList(int client, byte* path)
+    private static void ServeList(int client, byte* path, byte* scratch)
     {
         // Files are listed for the app's folder, the install folder and a profile folder; the folder of all profiles lists
         // only its sub-folders, like the two theme-root folders.
@@ -980,6 +980,7 @@ internal static unsafe class Program
         void* dir = PayloadFileSystem.opendir(path);
         if (dir == null) { Send(client, "ERR opendir\n"u8); return; }
         Send(client, "OK\n"u8);
+        int pathLength = Length(path);
         int emptyRun = 0;   // a missing folder can yield empty names forever; see DevProbe's ServeList
         while (true)
         {
@@ -989,8 +990,24 @@ internal static unsafe class Program
             if (namlen == 0) { if (++emptyRun > 8) break; continue; }
             emptyRun = 0;
             if (entry->d_name[0] == (byte)'.') continue;
-            if (entry->d_type == PayloadFileSystem.DT_DIR) Send(client, "D "u8);
-            else if (data && entry->d_type == PayloadFileSystem.DT_REG) Send(client, "F "u8);
+            uint type = entry->d_type;
+            if (type != PayloadFileSystem.DT_DIR && type != PayloadFileSystem.DT_REG)
+            {
+                // Some file systems leave the kind out of a directory record: ask stat for the child path.
+                int at = pathLength;
+                if (at >= MaxPath - 2) continue;
+                for (int i = 0; i < at; i++) scratch[i] = path[i];
+                if (at == 0 || scratch[at - 1] != (byte)'/') scratch[at++] = (byte)'/';
+                if (at + namlen >= MaxPath) continue;
+                for (int i = 0; i < namlen; i++) scratch[at + i] = entry->d_name[i];
+                scratch[at + namlen] = 0;
+                SceKernelStat info = default;
+                if (KernelFile.stat(scratch, &info) != 0
+                    && PayloadCrt.Syscall(PayloadCrt.SYS_stat, (long)(nint)scratch, (long)(nint)(&info)) != 0) continue;
+                type = (uint)((info.Mode & KernelFile.FileTypeMask) >> 12);
+            }
+            if (type == PayloadFileSystem.DT_DIR) Send(client, "D "u8);
+            else if (data && type == PayloadFileSystem.DT_REG) Send(client, "F "u8);
             else continue;
             PayloadTcpServer.SendAll(client, entry->d_name, namlen);
             Send(client, "\n"u8);

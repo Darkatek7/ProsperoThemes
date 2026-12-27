@@ -389,7 +389,7 @@ public sealed partial class ThemeRenderer
     /// <summary>Vertical centre of the header row: halfway between the top safe line and the rule.</summary>
     private const int HeaderCenterY = (Theme.SafeTop + Theme.HeaderRuleY) / 2;
     private const int TabHeight = 56, TabPadX = 20, TabGap = 8, TabGlyphGap = 16;
-    private static readonly string[] TabNames = [L.N("Library"), L.N("Themes"), L.N("Avatars"), L.N("USB Import"), L.N("System")];
+    private static readonly string[] TabNames = [L.N("Library"), L.N("Themes"), L.N("Avatars"), L.N("Import"), L.N("System")];
     // Where the tabs sit: even gaps, the group centred on the screen. Measured once, with the font that is wider (the
     // active tab's), so the tabs do not shift when the active one changes.
     private int[]? _tabX, _tabWidth;

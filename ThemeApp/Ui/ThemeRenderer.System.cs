@@ -108,7 +108,7 @@ public sealed partial class ThemeRenderer
     private static readonly HintItem[] SystemVolumeHints =
         [new(PadButton.DPad, L.N("Change")), new(PadButton.Cross, L.N("Apply now")), new(PadButton.Circle, L.N("Back"))];
     private static readonly HintItem[] SystemLanguageHints = [new(PadButton.DPad, L.N("Change")), new(PadButton.Circle, L.N("Back"))];
-    // The button on the screen already says "Import from USB", so the footer only adds the way out.
+    // The button on the screen already says "Import themes", so the footer only adds the way out.
     private static readonly HintItem[] ImportHintItems = [new(PadButton.Circle, L.N("Library"))];
     private static readonly HintItem[] StoreAddressHintItems =
         [new(PadButton.Cross, L.N("Type")), new(PadButton.Square, L.N("Delete")), new(PadButton.Circle, L.N("Cancel")), new(PadButton.Options, L.N("Save"))];
@@ -128,7 +128,7 @@ public sealed partial class ThemeRenderer
 
     private HintItem[] StoreAddressHints(ThemeBrowser browser) => browser.View == ThemeView.Search ? SearchHintItems : StoreAddressHintItems;
 
-    // ---- USB Import -------------------------------------------------------------------------------------------------
+    // ---- Import -----------------------------------------------------------------------------------------------------
 
     // One centred glass card: the heading, one line of explanation, three numbered steps, the button and the last result.
     // Beside the web creator's card (ThemeRenderer.Creator.cs) it is ImportPairedWidth wide.
@@ -136,9 +136,9 @@ public sealed partial class ThemeRenderer
     private const int ImportBadge = 40, ImportStepGap = 24, ImportStatusLines = 2;
     private static readonly string[] ImportSteps =
     [
-        L.N("Put .p5theme, .zip, .tar or .p5avatar files on your USB drive."),
-        L.N("Use the main folder or a folder named prospero-themes."),
-        L.N("Plug in the drive and start the import."),
+        L.N("Put .p5theme, .zip, .tar or .p5avatar files on a USB drive."),
+        L.N("Or copy them to /data/prospero-themes/import."),
+        L.N("Start the import."),
     ];
     private static readonly string[] ImportDigits = ["1", "2", "3"];
     // The last result, wrapped once per message (it changes only when an import or a scan finishes).
@@ -168,9 +168,9 @@ public sealed partial class ThemeRenderer
 
         int left = x + ImportCardPad, inner = cardWidth - 2 * ImportCardPad;
         int top = y + 48;
-        ClipLeft(_screenHeading, s, L.T("Import from USB"), left - SysHeadingOptical, top, White, inner);
+        ClipLeft(_screenHeading, s, L.T("Import themes"), left - SysHeadingOptical, top, White, inner);
         top += _screenHeading.LineHeight + 8;
-        ClipLeft(_body, s, L.T("Copy themes, avatars and originals from a USB drive."), left, top, Muted, inner);
+        ClipLeft(_body, s, L.T("Copy themes, avatars and originals from USB or import folder."), left, top, Muted, inner);
         top += _body.LineHeight + 32;
 
         // The digit and the step text share a baseline that runs through the middle of the badge.
@@ -186,7 +186,7 @@ public sealed partial class ThemeRenderer
         top += 32 - ImportStepGap;
         Paint.FillRect(s, left, top, inner, 1, Theme.PanelStroke);
         top += 1 + 32;
-        PillButton(s, left, top, Working ? L.T("Importing…") : L.T("Import from USB"), !Working);
+        PillButton(s, left, top, Working ? L.T("Importing…") : L.T("Import themes"), !Working);
         top += 64 + 24;
 
         if (!ReferenceEquals(_importStatusFor, LibraryStatus))

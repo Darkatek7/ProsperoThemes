@@ -379,7 +379,7 @@ public sealed partial class ThemeRenderer
         float cx = x + CardW / 2f, cy = y + 68f;
         Paint.Line(row, cx - 14f, cy, cx + 14f, cy, 3f, Muted);
         Paint.Line(row, cx, cy - 14f, cx, cy + 14f, 3f, Muted);
-        DrawMid(_small, row, L.T("Import from USB"), x + CardW / 2, y + 112, Muted);
+        DrawMid(_small, row, L.T("Import themes"), x + CardW / 2, y + 112, Muted);
         ClipLeft(_body, row, L.T("Add themes"), x, titleY, Muted, CardW);
     }
 

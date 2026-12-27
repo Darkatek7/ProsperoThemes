@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using SharpProspero.Interop;
 using SharpProspero.Storage;
 using ProsperoThemes.Shared;
 
@@ -16,6 +17,10 @@ public sealed record LibrarySnapshot(IReadOnlyList<ThemeLibraryEntry> Entries, s
 public static class DeviceThemeLibrary
 {
     public const string Root = "/data/prospero-themes/library";
+    /// <summary>Folder in the app's data for packs, avatars and originals copied over FTP: read like a USB drive.</summary>
+    public const string ImportFolder = "/data/prospero-themes/import";
+    /// <summary>Originals in the app's data, by logical path: the same tree as <see cref="OriginalsFolder"/> on a drive.</summary>
+    public const string ImportOriginalsFolder = ImportFolder + "/originals";
     public const string AssetRoot = "/app0/sce_sys/prospero-themes";
     public const string Bundle = AssetRoot + "/blue-hour.p5theme";
     private const int MaxPacks = 128;
@@ -60,51 +65,98 @@ public static class DeviceThemeLibrary
     /// </summary>
     public const string OriginalsFolder = "prospero-themes/originals";
 
+    // The mounted drives an import looks at: the USB mount points, then the extension-storage ones.
+    private static IEnumerable<string> MountRoots()
+    {
+        for (int i = 0; i < 8; i++) yield return $"/mnt/usb{i}";
+        yield return "/mnt/ext0";
+        yield return "/mnt/ext1";
+    }
+
+    // A directory entry's kind, asking the file system when the listing leaves it out (some USB file systems do).
+    private static bool IsFileEntry(DirectoryEntry entry, string path) =>
+        entry.IsFile || entry.Type == FileEntryType.Unknown && FileSystem.GetEntryType(path) == FileEntryType.File;
+
     /// <summary>
-    /// Copies the theme packs on a connected USB drive into the library, its avatar packs (<c>.p5avatar</c>) into the app's
-    /// avatars (<see cref="AvatarLibrary"/>), and the original system files in <see cref="OriginalsFolder"/> that
-    /// <paramref name="stock"/> knows into the backups (<see cref="ImportOriginals"/>).
+    /// Copies the theme packs on a connected USB or extension-storage drive and in <see cref="ImportFolder"/> into the library,
+    /// its avatar packs (<c>.p5avatar</c>) into the app's avatars (<see cref="AvatarLibrary"/>), and the original system files in
+    /// the drive's <see cref="OriginalsFolder"/> (or <see cref="ImportOriginalsFolder"/>) that <paramref name="stock"/> knows into
+    /// the backups (<see cref="ImportOriginals"/>).
     /// </summary>
     public static LibrarySnapshot ImportUsb(StockCatalog stock)
     {
         int imported = 0, existing = 0, rejected = 0, found = 0, avatars = 0;
         string? lastError = null;
         Files.CreateDirectoryRecursive(Root);
-        for (int usb = 0; usb < 8; usb++)
+        try { Files.CreateDirectoryRecursive(ImportFolder); }
+        catch (Exception) { /* only there to make it easy to find; importing works without it */ }
+
+        void Take(string name, string path, Func<long> length, Func<byte[]> read)
         {
-            foreach (string directory in new[] { $"/mnt/usb{usb}/prospero-themes", $"/mnt/usb{usb}" })
+            bool avatar = AvatarLibrary.IsPack(name);
+            if (!avatar && !IsPack(name)) return;
+            if (++found > MaxPacks) { lastError = L.T("Maximum of 128 packs per import."); return; }
+            try
             {
-                if (!FileSystem.TryEnumerateDirectory(directory, out var files, out _)) continue;
-                foreach (var file in files)
+                long size = length();
+                if (avatar)
                 {
-                    bool avatar = AvatarLibrary.IsPack(file.Name);
-                    if (!file.IsFile || !avatar && !IsPack(file.Name)) continue;
-                    if (++found > MaxPacks) { lastError = L.T("Maximum of 128 packs per import."); break; }
-                    try
-                    {
-                        string path = directory.TrimEnd('/') + "/" + file.Name;
-                        long size = FileSystem.GetFileSize(path);
-                        if (avatar)
-                        {
-                            if (size <= 0 || size > AvatarPack.ArchiveCap) throw new ThemePackException(L.T("Avatar too large (1 MiB at most)."));
-                            if (AvatarLibrary.Add(Files, FileSystem.ReadAllBytes(path))) avatars++;
-                            else existing++;
-                            continue;
-                        }
-                        if (size <= 0 || size > ThemeArchive.MaxArchiveBytes)
-                            throw new ThemePackException(L.T("Pack too large (48 MiB at most)."));
-                        if (AddToLibrary(FileSystem.ReadAllBytes(path), path)) imported++;
-                        else existing++;
-                    }
-                    catch (Exception ex) { rejected++; lastError = file.Name + ": " + ex.Message; }
+                    if (size <= 0 || size > AvatarPack.ArchiveCap) throw new ThemePackException(L.T("Avatar too large (1 MiB at most)."));
+                    if (AvatarLibrary.Add(Files, read())) avatars++;
+                    else existing++;
+                    return;
                 }
+                if (size <= 0 || size > ThemeArchive.MaxArchiveBytes)
+                    throw new ThemePackException(L.T("Pack too large (48 MiB at most)."));
+                if (AddToLibrary(read(), path)) imported++;
+                else existing++;
+            }
+            catch (Exception ex) { rejected++; lastError = name + ": " + ex.Message; }
+        }
+
+        void TakeFromDirectory(string directory, bool data)
+        {
+            if (found > MaxPacks) return;
+            if (data)
+            {
+                IReadOnlyList<string> names;
+                try { names = Files.ListFiles(directory); }
+                catch (Exception ex) { lastError = directory + ": " + ex.Message; return; }
+                foreach (string name in names)
+                {
+                    string path = directory.TrimEnd('/') + "/" + name;
+                    Take(name, path, () => Files.Length(path), () => Files.ReadAllBytes(path));
+                    if (found > MaxPacks) break;
+                }
+                return;
+            }
+            if (!FileSystem.TryEnumerateDirectory(directory, out var entries, out int code))
+            {
+                // A folder that is there but cannot be listed (an unready or unsupported drive) is worth saying.
+                if (FileSystem.GetEntryType(directory) == FileEntryType.Directory)
+                    lastError = directory + ": " + SceResult.Describe(code);
+                return;
+            }
+            foreach (var entry in entries)
+            {
+                string path = directory.TrimEnd('/') + "/" + entry.Name;
+                if (!IsFileEntry(entry, path)) continue;
+                Take(entry.Name, path, () => FileSystem.GetFileSize(path), () => FileSystem.ReadAllBytes(path));
                 if (found > MaxPacks) break;
             }
+        }
+
+        foreach (string root in MountRoots())
+        {
+            TakeFromDirectory(root + "/prospero-themes", data: false);
+            TakeFromDirectory(root, data: false);
             if (found > MaxPacks) break;
         }
+        TakeFromDirectory(ImportFolder, data: true);
+
         string? originals = ImportOriginals(stock);
         var snapshot = Scan();
-        string result = found == 0 ? originals is null ? L.T("No theme packs or avatars found on a connected USB drive.") : "" :
+        string result = found == 0 ? originals is null ? L.T("No theme packs or avatars found on a USB drive or in the import folder.") : "" :
             L.F("{0} imported · {1} already in library · {2} skipped", imported, existing, rejected);
         if (avatars > 0) result += " · " + L.P(avatars, "{0} avatar imported", "{0} avatars imported");
         if (originals is not null) result += (result.Length > 0 ? " · " : "") + originals;
@@ -113,37 +165,61 @@ public static class DeviceThemeLibrary
     }
 
     /// <summary>
-    /// Takes the files in <see cref="OriginalsFolder"/> on the first USB drive that has one as the backups of the console's
-    /// files, through <see cref="ThemeApplier.ImportOriginal"/>: only a file <paramref name="stock"/> lists, with its size and
-    /// SHA-256, so nothing but this firmware's own file ever becomes an original. Restore defaults then puts them back.
+    /// Takes the files in <see cref="ImportOriginalsFolder"/> (and, when it has none, in <see cref="OriginalsFolder"/> on a drive) as
+    /// the backups of the console's files, through <see cref="ThemeApplier.ImportOriginal"/>: only a file <paramref name="stock"/> lists,
+    /// with its size and SHA-256, so nothing but this firmware's own file ever becomes an original. Restore defaults then puts them back.
     /// Another firmware's icon container or background (by the catalogs the app carries) is kept too, and Restore defaults puts
     /// back from it (<see cref="OriginalsImport"/>). Files are read one at a time, a large one outside the managed heap.
-    /// Null when no drive has the folder.
+    /// Null when neither folder exists.
     /// </summary>
     private static string? ImportOriginals(StockCatalog stock)
     {
-        string? folder = null;
-        for (int usb = 0; usb < 8 && folder is null; usb++)
-            if (FileSystem.Exists($"/mnt/usb{usb}/{OriginalsFolder}")) folder = $"/mnt/usb{usb}/{OriginalsFolder}";
-        if (folder is null) return null;
-        if (stock.Count == 0) return L.T("Originals skipped: the app has no catalog of this firmware to check them against.");
+        bool dataFolder = Files.Exists(ImportOriginalsFolder);
+        if (stock.Count == 0)
+            return dataFolder || MountRoots().Any(r => FileSystem.Exists(r + "/" + OriginalsFolder))
+                ? L.T("Originals skipped: the app has no catalog of this firmware to check them against.") : null;
+        string? firstMissing = null;
+        if (dataFolder)
+        {
+            var (found, message) = TakeOriginals(stock, new DataOriginals(ImportOriginalsFolder), ImportOriginalsFolder);
+            if (found) return message;
+            firstMissing = message;
+        }
+        // An empty import/originals folder does not hide originals on a drive: the first source with any wins.
+        foreach (string root in MountRoots())
+        {
+            if (!FileSystem.Exists(root + "/" + OriginalsFolder)) continue;
+            var (found, message) = TakeOriginals(stock, new UsbOriginals(root + "/" + OriginalsFolder), OriginalsFolder);
+            if (found) return message;
+            firstMissing ??= message;
+        }
+        return firstMissing;
+    }
+
+    private static (bool Found, string Message) TakeOriginals(StockCatalog stock, IOriginalsSource source, string label)
+    {
         var applier = new ThemeApplier(Files, HelperDeviceFiles.UnixSeconds) { Stock = stock };
         var import = new OriginalsImport(applier, stock, BundledOriginals);
-        var source = new UsbOriginals(folder);
         foreach (string logical in stock.Paths.Concat(stock.Tiles)) import.Take(logical, source);
-        if (!import.FoundAny) return L.F("No originals of this firmware in {0}.", OriginalsFolder);
+        if (!import.FoundAny) return (false, L.F("No originals of this firmware in {0}.", label));
         string message = L.F("{0} original(s) imported", import.Imported);
         if (import.AlreadyThere > 0) message += " · " + L.F("{0} already there", import.AlreadyThere);
         if (import.OtherFirmware is { } other) message += " · " + L.F("{0} of {1}: Restore defaults puts back what a theme changed", import.FromOther, other);
         if (import.Wrong > 0) message += " · " + L.F("{0} not this firmware’s original", import.Wrong);
         if (import.Error is { } error) message += " · " + error;
-        return message;
+        return (true, message);
     }
 
     private sealed class UsbOriginals(string folder) : IOriginalsSource
     {
         public long Length(string logical) => FileSystem.Exists(folder + "/" + logical) ? FileSystem.GetFileSize(folder + "/" + logical) : -1;
         public FileBytes Read(string logical) => LargeFile.Read(folder + "/" + logical);
+    }
+
+    private sealed class DataOriginals(string folder) : IOriginalsSource
+    {
+        public long Length(string logical) => Files.Exists(folder + "/" + logical) ? Files.Length(folder + "/" + logical) : -1;
+        public FileBytes Read(string logical) => Files.ReadFile(folder + "/" + logical);
     }
 
     /// <summary>
@@ -155,7 +231,7 @@ public static class DeviceThemeLibrary
         if (firmware is null || !FileSystem.TryEnumerateDirectory(StockCatalog.Folder, out var files, out _)) return StockCatalog.Empty;
         var names = new List<string>();
         foreach (var file in files)
-            if (file.IsFile && file.Name.EndsWith(".json", StringComparison.Ordinal)) names.Add(file.Name[..^5]);
+            if (IsFileEntry(file, StockCatalog.Folder + "/" + file.Name) && file.Name.EndsWith(".json", StringComparison.Ordinal)) names.Add(file.Name[..^5]);
         static StockCatalog? Read(string? name) => name is null ? null : StockCatalog.Parse(FileSystem.ReadAllText(StockCatalog.Folder + "/" + name + ".json"));
         (string? below, string? above) = StockCatalog.Neighbours(firmware, names);
         return StockCatalog.Assume(Read(below), Read(above));
@@ -170,7 +246,7 @@ public static class DeviceThemeLibrary
         var catalogs = new List<string>();
         if (FileSystem.TryEnumerateDirectory(StockCatalog.Folder, out var files, out _))
             foreach (var file in files)
-                if (file.IsFile && file.Name.EndsWith(".json", StringComparison.Ordinal))
+                if (IsFileEntry(file, StockCatalog.Folder + "/" + file.Name) && file.Name.EndsWith(".json", StringComparison.Ordinal))
                     try { catalogs.Add(FileSystem.ReadAllText(StockCatalog.Folder + "/" + file.Name)); }
                     catch (Exception) { }
         return StockCatalog.Originals(catalogs);

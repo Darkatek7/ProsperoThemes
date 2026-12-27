@@ -144,7 +144,7 @@ public sealed partial class ThemeRenderer
             else
             {
                 ClipLeft(_label, row, L.T("No avatars yet"), x, mid - _label.LineHeight, White, width);
-                ClipLeft(_body, row, L.T("Get some on the Avatars tab, or import .p5avatar files on the USB Import tab."), x, mid + 4, Muted, width);
+                ClipLeft(_body, row, L.T("Get some on the Avatars tab, or import .p5avatar files on the Import tab."), x, mid + 4, Muted, width);
             }
         }
     }

@@ -50,18 +50,43 @@ public sealed class AtlasFont : ITextFont
         return width;
     }
 
-    public void DrawText(Surface surface, ReadOnlySpan<char> text, int x, int y, Color color)
+    public unsafe void DrawText(Surface surface, ReadOnlySpan<char> text, int x, int y, Color color)
     {
+        // The same blending as Surface.BlendPixel, with the clip and the opaque-destination blend worked out here:
+        // text is most of a screen's cost on the console, where a call per glyph pixel adds up.
+        uint rgb = color.Value & 0x00FFFFFFu;
+        int colorA = color.A;
+        int width = surface.Width, height = surface.Height;
+        long stride = surface.Stride;
+        uint* pixels = surface.Pixels;
         foreach (char c in text)
         {
             var glyph = Get(c);
-            for (int row = 0; row < LineHeight; row++)
+            if (glyph.Width > 0)
             {
-                int p = (glyph.Y + row) * _width + glyph.X;
-                for (int col = 0; col < glyph.Width; col++)
+                int col0 = Math.Max(0, -x), col1 = Math.Min(glyph.Width, width - x);
+                for (int row = 0; row < LineHeight; row++)
                 {
-                    byte a = _alpha[p + col];
-                    if (a != 0) surface.BlendPixel(x + col, y + row, color.Value, (byte)(a * color.A / 255));
+                    int py = y + row;
+                    if ((uint)py >= (uint)height) continue;
+                    uint* rowPixels = pixels + (long)py * stride;
+                    int p = (glyph.Y + row) * _width + glyph.X;
+                    for (int col = col0; col < col1; col++)
+                    {
+                        byte a = _alpha[p + col];
+                        if (a == 0) continue;
+                        int px = x + col;
+                        uint d = rowPixels[px];
+                        if ((d >> 24) == 255)
+                        {
+                            uint alpha = (uint)(a * colorA / 255), na = 255 - alpha;
+                            rowPixels[px] = 0xFF000000u
+                                | (((rgb >> 16 & 0xFF) * alpha + ((d >> 16) & 0xFF) * na + 127) / 255 << 16)
+                                | (((rgb >> 8 & 0xFF) * alpha + ((d >> 8) & 0xFF) * na + 127) / 255 << 8)
+                                | ((rgb & 0xFF) * alpha + (d & 0xFF) * na + 127) / 255;
+                        }
+                        else surface.BlendPixel(px, py, rgb, (byte)(a * colorA / 255));
+                    }
                 }
             }
             x += glyph.Advance;
