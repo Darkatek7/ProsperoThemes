@@ -20,6 +20,10 @@ namespace ProsperoThemes.App;
 
 internal sealed class ThemeApp : ProsperoApp
 {
+    // Three framebuffers instead of the default two: a software-drawn frame that runs a little long then still goes out on the
+    // next refresh instead of stalling the one after it.
+    public ThemeApp() : base(new AppConfig { BufferCount = 3 }) { }
+
     private readonly ThemeBrowser _browser = new();
     private readonly Dispatcher _results = new();
     // The library in its order (the applied theme first, then the sort), and the part of it the Library shows: the packs that match its
