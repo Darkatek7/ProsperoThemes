@@ -76,8 +76,11 @@ public sealed class DeviceFiles : IDeviceFiles
         if (FileSystem.TryEnumerateDirectory(path, out var entries, out int code))
             foreach (var e in entries)
             {
-                if (e.IsDirectory) folders.Add(e.Name);
-                else if (e.IsFile) files.Add(e.Name);
+                // Some file systems leave the kind out of a directory record; ask for it rather than drop the entry.
+                FileEntryType type = e.Type;
+                if (type == FileEntryType.Unknown) type = FileSystem.GetEntryType(path.TrimEnd('/') + "/" + e.Name);
+                if (type == FileEntryType.Directory) folders.Add(e.Name);
+                else if (type == FileEntryType.File) files.Add(e.Name);
             }
         else if (code != Folders.NoSuchEntry && AppData.Owns(path) && AppData.ListingRefused(code))
             return ThemeHelperClient.ListEntries(path);

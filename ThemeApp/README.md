@@ -20,7 +20,7 @@ launch evidence are recorded separately below.
   and description together contain every word of the term (case, accents and umlauts do not matter; the folding is a table
   in `LibraryFilter.Fold`, not the framework's, so the console and the PC tests agree). The header names the count and the
   term ("3 themes  ·  "kanto"  ·  A to Z"); nothing matching shows "No matching themes" with the way back, and there is no
-  "Import from USB" card while a term is on. The "Save current look" card is left out while a term is on (the result is only a part
+  "Import themes" card while a term is on. The "Save current look" card is left out while a term is on (the result is only a part
   of the library). The app keeps two lists: the whole library in its order (`_library`: look, names, badges) and the shown
   packs (`_entries`: what `Selected`, the hero, Details, Preview and Apply index). The focus stays on the pack it was on when
   it still matches, else goes to the first match; a pack that arrives while a term hides it (Download and apply, Save look)
@@ -35,7 +35,7 @@ launch evidence are recorded separately below.
   overlay (and brings it back), Square plays or stops the theme's music excerpt, Circle goes back (out of the
   control centre first, then out of the preview, to the screen that opened it). The footer lists at most four of
   these; the d-pad needs no hint.
-- L1/R1 switch between the Library, Themes, Avatars, USB Import and System tabs. Circle goes back to the Library from
+- L1/R1 switch between the Library, Themes, Avatars, Import and System tabs. Circle goes back to the Library from
   any tab.
 - **Questions first:** X on a theme's detail opens an Apply dialog; X on System's "Restore defaults" row opens a
   Restore dialog (focus starts on Cancel); X on a Themes card opens the Download dialog (focus on Download, see "Download
@@ -161,7 +161,8 @@ launch evidence are recorded separately below.
   for a file the system replaced, and running the same restore or apply again finishes it. Another size, or a helper
   without `PATCH`, keeps the "not enough space" message. Unlike a rename this writes into the file the home screen may
   have open; the home screen reads the container when it starts (see `LoadsWithShell`), so the change shows after its restart. Measured on 13.00 (2026-10-25, helper v11): with 20 MB free on `/system_ex`, applying a theme with a sound in the 39 MB container patched it in place (no `.tmp`), and the home screen restart loaded it and stayed stable; Restore defaults (icons and sounds) then put it back in place with 12 MB free, byte for byte the catalog's stock SHA-256, and the restart was stable again. The raw `lseek` syscall works in the payload.
-- **Originals from USB** (issue #13): the USB import also reads `prospero-themes/originals/<logical path>` (the same tree as
+- **Originals from USB or the import folder** (issue #13): the import also reads `prospero-themes/originals/<logical path>` on
+a drive, or `/data/prospero-themes/import/originals/<logical path>` (the same tree as
   `backup/original` on the same firmware) and takes a file as the backup only when the catalog lists it with that size and
   SHA-256, and it resolves to a console file (`ThemeApplier.ImportOriginal`). A different backup moves to
   `backup/replaced/<time>/`. A stock backup is then put back, and kept by an apply, whatever `backup/written.txt` says:
@@ -306,8 +307,11 @@ launch evidence are recorded separately below.
   file cannot be written, the hearts last until the app quits.
 - The bundled **Blue Hour** theme is a real format-2 pack carrying a ready-to-write BC7/zstd background
   for `bg_hub_default`, plus its PNG cover. It is not marked active merely because it is bundled.
-- USB import checks mounted `/mnt/usb0` through `/mnt/usb7`, each root and its `prospero-themes` folder. `.p5avatar` files
-  go the same way into the avatars (see "Avatars").
+- Import checks mounted `/mnt/usb0` through `/mnt/usb7` and `/mnt/ext0`/`/mnt/ext1`, each root and its `prospero-themes`
+  folder, and then `/data/prospero-themes/import` (packs, `.p5avatar` files, and originals under `import/originals/`).
+  Directory entries whose kind the file system leaves out are resolved with `FileSystem.GetEntryType`, so exFAT/FAT
+  drives that list `Unknown` are not skipped. A folder that exists but cannot be listed adds its error to the result.
+  `.p5avatar` files go the same way into the avatars (see "Avatars").
   It validates before copying, uses the archive's SHA-256 as its filename, verifies the copied temporary
   file, then renames it. Manifest IDs cannot cause an existing theme to be overwritten.
 - Imported archives live under `/data/prospero-themes/library`. Invalid files are skipped with a readable

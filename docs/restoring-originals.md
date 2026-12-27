@@ -14,7 +14,7 @@ repository, and why we don't send them on request. The app uses the copies that 
 2. **The console's spare system copy** (since 01.000.045). A console keeps its system files twice and uses one copy; the other
    one holds an earlier or later firmware. Theme tools don't change it, so the originals are normally still there,
    even when another tool themed the console first or a backup is gone. The app reads it and never writes to it.
-3. **Your own files from a USB drive** (below).
+3. **Your own files from a USB drive or the import folder** (below).
 
 The icons of the system tiles (Game Library, App Library, Media Gallery and so on) are looked for in the spare copy since 01.000.046.
 
@@ -34,10 +34,11 @@ have another format since 13.00; the app then says that they were not found.
 
 This happens when the spare system copy was changed too, holds an incomplete system, or has a firmware the app does not know.
 
-- **Import your own backup.** Copy your original files to a USB drive under `prospero-themes/originals/`, in the same folders as on the
-  console, for example `prospero-themes/originals/vsh_asset/bgm_home.at9`. A backup this app made earlier is in
-  `/data/prospero-themes/backup/original/` and already has the right folders. Then press X on the **USB Import** tab, and use
-  Restore defaults again. The app only takes files it recognises as originals, so a wrong file does no harm.
+- **Import your own backup.** Copy your original files to a USB drive under `prospero-themes/originals/`, or to
+  `/data/prospero-themes/import/originals/`, in the same folders as on the console, for example `vsh_asset/bgm_home.at9`.
+  A backup this app made earlier is in `/data/prospero-themes/backup/original/` and already has the right folders. Then
+  press X on the **Import** tab, and use Restore defaults again. The app only takes files it recognises as originals,
+  so a wrong file does no harm.
 - **Send a firmware report** (System tab) when the app says it doesn't know the originals of your firmware yet.
 - **A system update** by Sony also writes the original files again. Don't update just for this: a newer firmware may not be
   supported by your jailbreak.

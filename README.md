@@ -16,8 +16,9 @@ A theme manager for the PS5 home screen, as a native homebrew app (title ID `PPS
   row keeps them hidden for good.
 - **Avatars:** profile pictures for the account that starts the app, made in the Avatar Creator on the store website or
   downloaded on the Avatars tab. They sit in the Library under your themes; see [Avatars](#avatars).
-- **USB import:** packs on a USB drive (its root or a `prospero-themes` folder) are checked and copied into the
-  library. Avatar files (`.p5avatar`) go to your avatars.
+- **USB and import folder:** packs on a USB drive (its root or a `prospero-themes` folder) or in
+  `/data/prospero-themes/import` are checked and copied into the library. Avatar files (`.p5avatar`) go to your
+  avatars. Originals can be placed in `prospero-themes/originals` on the drive or in `/data/prospero-themes/import/originals`.
 - **What a theme can change:** the home-screen background, including behind the system tiles (Game Library,
   Media Gallery, All Apps and the rest), the backgrounds behind app tiles, PS4 games included (only apps without their own image, or
   all apps), system icons (top bar, control center and power menu), the system tile icons, the UI sounds and the home music.
@@ -75,7 +76,7 @@ open the app: close it and start it again.
 
 | Screen | Buttons |
 |---|---|
-| Every screen | L1 / R1 switch tab (Library, Themes, Avatars, USB Import, System). D-pad or left stick moves. Circle goes back to the Library. |
+| Every screen | L1 / R1 switch tab (Library, Themes, Avatars, Import, System). D-pad or left stick moves. Circle goes back to the Library. |
 | Library | X opens the details. Square opens the fullscreen preview. Triangle changes the order. Options reloads the library. On the "Save current look" card at the end, X saves the mix. D-pad up reaches the Search chip beside "Your collection": X opens a keyboard, Options filters your themes by name, author and description (no network), X on the chip with a term shows all of them again, Down or Circle goes back. |
 | Library, "Your avatars" row | Down from the themes reaches the row (the screen slides up); Left and Right move along it, Up or Circle goes back to the themes. X on an avatar asks "Set as profile picture"; X on Console picture asks to put back the picture the console had before. Triangle removes an avatar (it goes to the attic folder, not deleted). Options reloads the library. The avatar in use is marked "In use". Avatars from the store show the store's name. |
 | Details | X applies the theme (it asks first). Square opens the preview. Circle goes back. |
@@ -83,7 +84,7 @@ open the app: close it and start it again.
 | Preview | Behind the system tiles it shows the theme's real home background, in full resolution once it is decoded. X shows or hides the home overlay. Square plays the theme's music (its preview excerpt, or else the first 30 seconds of its home music). Circle goes back. |
 | Themes | X on a theme asks "Download", "Download and apply" or "Cancel" (an update says "Update"); the second goes on to the same apply questions as the Details screen, and nothing is applied before you confirm there. Square previews the theme without adding it to your library (picture, home row, sounds; Square again plays its music, Circle comes back). Triangle likes, or removes your like. Options refreshes the list. D-pad up from the first row reaches the chips (the footer says "Search · Filters"): Left and Right move, X filters, Square changes the sort, Down goes back to the themes. X on Search opens a keyboard; Options searches, and X on the chip with a term shows every theme again. X on No AI hides or shows themes with AI pictures. |
 | Avatars | Square changes the sort (Top rated, Most downloaded or New). X on an avatar asks "Download", "Download and set" or "Cancel"; avatars already in your library say "In library". Triangle likes, or removes your like. Options refreshes the list. D-pad up from the first row reaches the Search chip: X opens a keyboard, Options searches the store's avatars, X on the chip with a term shows every avatar again, Down goes back. Circle goes back to the Library. |
-| USB Import | X imports themes, avatars and original system files from USB. |
+| Import | X imports themes, avatars and original system files from USB drives and `/data/prospero-themes/import`. |
 | System | D-pad picks a row, X acts on it. On Sound volume and Music volume, Left and Right change the volume. On AI themes, X switches between Show and Hide. On App update, X asks to install a newer release (see "Update in the app"), or asks the store when none is known. |
 
 Results and progress ("Applying theme…", "Download failed (404).") appear as a short message at the bottom of the
@@ -105,11 +106,11 @@ do when originals are missing: [docs/restoring-originals.md](docs/restoring-orig
 Applying a theme starts from the defaults too: whatever an earlier theme changed
 and the new one does not cover goes back to its original first, so themes never stack.
 
-**Originals from USB.** A file stays themed when the console no longer has its original, for example when a backup was
-made from a theme's file (a factory reset does not reset the system files). If you have the original files of your
-firmware, for example the app's own backups from before (`/data/prospero-themes/backup/original/`), copy them to a USB
-drive under `prospero-themes/originals/`, in the same folders (`prospero-themes/originals/vsh_asset/...`), and run the
-USB import. The app takes a file only when its size and SHA-256 are exactly those of your firmware's original (from the
+**Originals from USB or the import folder.** A file stays themed when the console no longer has its original, for example
+when a backup was made from a theme's file (a factory reset does not reset the system files). If you have the original
+files of your firmware, for example the app's own backups from before (`/data/prospero-themes/backup/original/`), copy
+them to a USB drive under `prospero-themes/originals/`, or to `/data/prospero-themes/import/originals/`, in the same
+folders (for example `vsh_asset/...`), and run the import on the Import tab. The app takes a file only when its size and SHA-256 are exactly those of your firmware's original (from the
 bundled catalog); anything else is skipped and counted. An imported original replaces the backup (the old one is kept
 under `backup/replaced/`), and Restore defaults then puts it back. The app can’t include these files: they are
 Sony's and copyrighted.
